@@ -41,6 +41,7 @@ Each rule names what fails when it is broken. **UNENFORCED** means only this fil
 | Put changeable things in `user_data` (ForceNew: an edit replaces the host and loses its volumes, #18) | Partial: `check` limits `write_files`. A value edit fails `scripts/check-plan.py` in the CI plan unless labelled `replace-hosts`; the plan is skipped without `TF_API_TOKEN` (forks, Dependabot) |
 | Replace core with an expired `tape_dump_url` (presigned, 7 days at most) | `check "tape_url_fresh"` in `tape.tf` warns at plan time; `tftest` |
 | Destroy the R2 tape bucket in passing | `prevent_destroy` in `dns.tf` |
+| Leave a smoke run's stack, its `halo-smoke` volumes or its `smoke.env` behind (a failed `up` included), or crash on a service with no container instead of failing the check | `tests/test_smoke_demo.py` (pytest, CI `smoke script unit tests`) |
 | Commit tfvars or state | `check`, `.gitignore` |
 | Print a generated secret, `admin_ip`, the SSH key or Cloudflare ids (CI plan logs are public) | All are `sensitive`; Terraform refuses to print them |
 | A private address or server path in `README.md` or `docs/` | `check` |
@@ -51,7 +52,7 @@ Each rule names what fails when it is broken. **UNENFORCED** means only this fil
 ```bash
 make validate          # check-cloud-init + fmt -check + init -backend=false + validate (= CI)
 make check-cloud-init  # render templates, YAML/bash/Caddyfile checks, route/waf/env agreement, pin pullability
-make test              # terraform test against mocked providers (tests/)
+make test              # terraform test against mocked providers, the plan guard and pytest (tests/)
 make smoke             # boot the demo tier in Docker and probe its refusals
 make fmt               # terraform fmt -recursive
 make tape              # build (and with R2_* set, upload) tape.tar.zst — see scripts/build-tape.sh

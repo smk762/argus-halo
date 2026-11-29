@@ -39,6 +39,12 @@ jobs:
       - name: plan guard
         run: ./tests/check_plan_test.sh
 
+      # The smoke script's own teardown and failure handling, with docker faked.
+      - name: smoke script unit tests
+        run: |
+          python3 -m pip install --quiet pytest pyyaml
+          python3 -m pytest -q tests
+
       - uses: terraform-linters/setup-tflint@v6
 
       - name: tflint
