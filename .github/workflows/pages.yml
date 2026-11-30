@@ -31,9 +31,19 @@ jobs:
       - if: env.HAS_TOKEN != 'true'
         run: echo "::notice::Cloudflare secrets not set; page checked but not deployed."
 
+      # IndexNow needs its key file on the site before it accepts URLs (argus-ci actions/indexnow).
+      - if: env.HAS_TOKEN == 'true'
+        uses: smk762/argus-ci/.github/actions/indexnow@v1
+        with: { step: key, dir: web }
+
       - if: env.HAS_TOKEN == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy web --project-name=argus-halo --branch=main
+
+      # Tell Bing and the other IndexNow engines about the pages: once a day per set of URLs, and never fails the job.
+      - if: env.HAS_TOKEN == 'true'
+        uses: smk762/argus-ci/.github/actions/indexnow@v1
+        with: { step: submit, dir: web, site: https://halo.dragonhound.dev }
