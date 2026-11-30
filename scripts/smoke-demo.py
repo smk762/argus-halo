@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot the demo tier from its real compose file and prove what it refuses.
 
-    python3 scripts/smoke-demo.py            # boot, probe, stop
+    python3 scripts/smoke-demo.py            # boot, probe, tear down
     python3 scripts/smoke-demo.py --keep     # leave it running on :18080
 
 Caddy passes each /api/<service>/* namespace through, so a service's own gating
@@ -19,6 +19,7 @@ statically instead.
 Needs docker (with compose) and python3 + pyyaml.
 """
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -183,7 +184,11 @@ def probe():
 def secrets(compose):
     print("secrets")
     for svc in ("frontend", "caddy", "curator", "quarry", "forge", "proof", "atlas"):
-        ids = compose("ps", "-q", svc, capture_output=True, text=True).stdout.split()
+        ps = compose("ps", "-q", svc, capture_output=True, text=True, check=False)
+        ids = ps.stdout.split() if ps.returncode == 0 else []
+        expect(f"{svc} is running", bool(ids), True, ps.stderr or "")
+        if not ids:
+            continue
         env = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}", *ids],
                              capture_output=True, text=True, check=True).stdout
         expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env, False)
@@ -192,29 +197,42 @@ def secrets(compose):
 def main():
     keep = "--keep" in sys.argv
     work = Path(tempfile.mkdtemp(prefix="halo-smoke-"))
-    file = build(work)
 
     def compose(*args, **kw):
+        kw.setdefault("check", True)
         return subprocess.run(["docker", "compose", "-p", "halo-smoke", "--env-file", str(work / "smoke.env"),
-                               "-f", str(file), *args], check=True, **kw)
+                               "-f", str(work / "compose.yaml"), *args], **kw)
 
-    compose("up", "-d", "--quiet-pull")
+    # smoke.env holds the generated settings: the work dir goes with the stack
+    # unless --keep needs both (its bind mounts point into it).
     try:
-        deadline = time.time() + 180
-        while time.time() < deadline:
-            if call("GET", "/")[0] == 200 and all(health(s)[0] == 200 for s in DIRECT):
-                break
-            time.sleep(3)
-        probe()
-        secrets(compose)
-        if failures:
-            compose("ps", "-a")
-            compose("logs", "--tail", "30")
+        build(work)
+        try:
+            # Inside the try: a half-failed `up` still leaves containers and
+            # the published port behind, and the teardown must reach them.
+            compose("up", "-d", "--quiet-pull")
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                if call("GET", "/")[0] == 200 and all(health(s)[0] == 200 for s in DIRECT):
+                    break
+                time.sleep(3)
+            probe()
+            secrets(compose)
+            if failures:
+                compose("ps", "-a")
+                compose("logs", "--tail", "30")
+        finally:
+            if keep:
+                print(f"left running on http://127.0.0.1:{EDGE} (Host: {HOST}); project halo-smoke")
+            else:
+                # `down -v`, not `stop`: the project name is fixed, so anything
+                # left (containers, network, caddy_data) would carry into the
+                # next run. The project is the smoke test's own; nothing else
+                # lives in it.
+                compose("down", "-v", "--remove-orphans", "-t", "3")
     finally:
-        if keep:
-            print(f"left running on http://127.0.0.1:{EDGE} (Host: {HOST}); project halo-smoke")
-        else:
-            compose("stop", "-t", "3")
+        if not keep:
+            shutil.rmtree(work, ignore_errors=True)
     print(f"\n{len(failures)} failure(s)" if failures else "\nall probes passed")
     return 1 if failures else 0
 
