@@ -78,7 +78,7 @@ terraform apply
 
 ## Decisions
 
-Each is argued in [docs/decisions.md](docs/decisions.md).
+Each is a numbered record in [docs/adr/](docs/adr/README.md).
 
 - **Two hosts, for blast radius.** Everything fits on one. The split keeps a compromise of the public tier away from the database.
 - **No GPU.** GPU work ran once on local hardware and was recorded. The demo replays that output.

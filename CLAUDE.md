@@ -9,7 +9,7 @@ Guidance for AI agents working in this repo. Human-facing usage lives in [README
 - **demo** (public, disposable): Caddy + the studio frontend + lens, curator, quarry, forge, proof, atlas, all **read-only / replay** (no GPU).
 - **core** (private net `10.0.1.0/24`, no public data ports): postgres, qdrant, minio, prometheus, grafana (admin-IP only). Restored on first boot from the **tape** (`tape.tar.zst` on R2).
 
-It consumes argus-studio only as the published `frontend` image; studio's root `compose.yaml` is a dev stack and is deliberately *not* reused (docs/decisions.md).
+It consumes argus-studio only as the published `frontend` image; studio's root `compose.yaml` is a dev stack and is deliberately *not* reused (docs/adr/0007).
 
 ## Argus suite
 <!-- argus-suite: keep this block; argus-ci checks for it -->
