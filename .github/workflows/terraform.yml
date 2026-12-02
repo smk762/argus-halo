@@ -39,6 +39,12 @@ jobs:
       - name: plan guard
         run: ./tests/check_plan_test.sh
 
+      # The smoke script's own teardown and failure handling, with docker faked.
+      - name: smoke script unit tests
+        run: |
+          python3 -m pip install --quiet pytest -r scripts/requirements.txt
+          python3 -m pytest -q tests
+
       - uses: terraform-linters/setup-tflint@v6
 
       - name: tflint
@@ -53,10 +59,6 @@ jobs:
         run: |
           python3 -m pip install --quiet -r scripts/requirements.txt
           ./scripts/check-cloud-init.sh
-
-      # The smoke test's own teardown and secrets check, without docker.
-      - name: smoke script unit tests
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   # Boots the demo tier from its real compose file and pins, and proves what it
   # refuses. A pin bump cannot merge without passing this.

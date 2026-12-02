@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot the demo tier from its real compose file and prove what it refuses.
 
-    python3 scripts/smoke-demo.py            # boot, probe, stop
+    python3 scripts/smoke-demo.py            # boot, probe, tear down
     python3 scripts/smoke-demo.py --keep     # leave it running on :18080
 
 Caddy passes each /api/<service>/* namespace through, so a service's own gating
@@ -188,9 +188,7 @@ def secrets(compose):
     for svc in ("frontend", "caddy", "curator", "quarry", "forge", "proof", "atlas"):
         ps = compose("ps", "-q", svc, capture_output=True, text=True, check=False)
         ids = ps.stdout.split() if ps.returncode == 0 else []
-        # `docker inspect` with no ids is an error, and one missing service must
-        # not stop the others being checked.
-        expect(f"{svc} has a container to inspect", bool(ids), True, ps.stderr or "")
+        expect(f"{svc} is running", bool(ids), True, ps.stderr or "")
         if not ids:
             continue
         env = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}", *ids],
@@ -203,16 +201,19 @@ def secrets(compose):
 def main():
     keep = "--keep" in sys.argv
     work = Path(tempfile.mkdtemp(prefix="halo-smoke-"))
+
+    def compose(*args, **kw):
+        kw.setdefault("check", True)
+        return subprocess.run(["docker", "compose", "-p", "halo-smoke", "--env-file", str(work / "smoke.env"),
+                               "-f", str(work / "compose.yaml"), *args], **kw)
+
+    # smoke.env holds the generated settings: the work dir goes with the stack
+    # unless --keep needs both (its bind mounts point into it).
     try:
-        file = build(work)
-
-        def compose(*args, **kw):
-            kw.setdefault("check", True)
-            return subprocess.run(["docker", "compose", "-p", "halo-smoke", "--env-file", str(work / "smoke.env"),
-                                   "-f", str(file), *args], **kw)
-
+        build(work)
         try:
-            # Inside the try: an `up` that fails partway has still started some of it.
+            # Inside the try: a half-failed `up` still leaves containers and
+            # the published port behind, and the teardown must reach them.
             compose("up", "-d", "--quiet-pull")
             deadline = time.time() + 180
             while time.time() < deadline:
@@ -228,15 +229,17 @@ def main():
             if keep:
                 print(f"left running on http://127.0.0.1:{EDGE} (Host: {HOST}); project halo-smoke; files in {work}")
             else:
-                # down, not stop: the project name is fixed, so anything left
-                # (containers, networks, volumes) would be the next run's state.
-                # Unchecked, so a failing teardown can't hide why the run failed.
+                # `down -v`, not `stop`: the project name is fixed, so anything
+                # left (containers, network, caddy_data) would carry into the
+                # next run. The project is the smoke test's own; nothing else
+                # lives in it. Unchecked, so a failing teardown can't hide why
+                # the run failed.
                 down = compose("down", "-v", "--remove-orphans", "-t", "3", check=False)
                 if down.returncode:
                     print(f"teardown failed ({down.returncode}); run: docker compose -p halo-smoke down -v")
     finally:
         if not keep:
-            shutil.rmtree(work, ignore_errors=True)  # smoke.env holds the generated key
+            shutil.rmtree(work, ignore_errors=True)
     print(f"\n{len(failures)} failure(s)" if failures else "\nall probes passed")
     return 1 if failures else 0
 

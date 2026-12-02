@@ -1,39 +1,61 @@
 name: Project page
 
-# Publishes web/ to the Cloudflare Pages project argus-halo (halo.dragonhound.dev).
-# Needs the repo secrets CLOUDFLARE_API_TOKEN (Pages: Edit) and
-# CLOUDFLARE_ACCOUNT_ID; without them the job only checks the page. The custom
-# domain is attached to the project by hand once.
+# Builds the hosted demo (halo.dragonhound.dev) and deploys web to Cloudflare Pages project argus-halo, by the suite
+# standard (argus-ci README, "pages-deploy"): prod-from: dev, so every dev commit that touched web/ is production.
+# Switch it to `tag` with a release, and dev becomes staging (https://dev.argus-halo.pages.dev) with production from
+# v* tags.
+#
+# Needs two repo secrets: CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit) and CLOUDFLARE_ACCOUNT_ID.
+# Without them the run skips with a notice.
+#
+# The custom domain is attached to the project by hand once.
+
+# No CI workflow here: the page is static, and its one check runs below.
 on:
   push:
     branches: [dev]
+    tags: ["v*"]
     paths: ["web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    env:
-      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    timeout-minutes: 20
+    # On the job, so a skipped run never cancels a deploy.
+    concurrency:
+      group: pages-${{ github.ref }}
+      cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - id: plan
+        uses: smk762/argus-ci/.github/actions/pages-deploy@v1
+        with:
+          step: check
+          prod-from: dev
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: vendored design layer is unedited
+      - if: steps.plan.outputs.go == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - if: steps.plan.outputs.go == 'true'
+        name: vendored design layer is unedited
         run: node web/vendor/dh/sync-shared.mjs --check web
 
-      - if: env.HAS_TOKEN != 'true'
-        run: echo "::notice::Cloudflare secrets not set; page checked but not deployed."
-
-      - if: env.HAS_TOKEN == 'true'
-        uses: cloudflare/wrangler-action@v4
+      - if: steps.plan.outputs.go == 'true'
+        uses: smk762/argus-ci/.github/actions/pages-deploy@v1
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy web --project-name=argus-halo --branch=main
+          step: deploy
+          environment: ${{ steps.plan.outputs.environment }}
+          branch: ${{ steps.plan.outputs.branch }}
+          dir: web
+          project: argus-halo
+          site: https://halo.dragonhound.dev
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
