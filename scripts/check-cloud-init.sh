@@ -361,7 +361,7 @@ tracked="$(git -C "$repo" ls-files '*.tfvars' '*.tfstate' '*.tfstate.*' '.env')"
 # The suite's docs gate (ai-code-auditor, argus-handbook) refuses these; use
 # $(terraform output ...) or a placeholder instead.
 if grep -nE '\b(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01])|169\.254)\.[0-9]{1,3}\.[0-9]{1,3}\b|(^|[^[:alnum:]_.])(/home/[[:alnum:]]|/Users/[[:alnum:]]|/root/|/srv/|/mnt/[[:alnum:]])' \
-  "$repo/README.md" "$repo"/docs/*.md; then
+  "$repo/README.md" "$repo"/docs/*.md "$repo"/docs/adr/*.md; then
   die "private addresses or server paths in published docs (above)"
 fi
 echo "  no tfvars/state tracked; docs carry no private addresses or server paths"
