@@ -37,11 +37,12 @@ def smoke(monkeypatch, tmp_path):
     mod.calls = []
     mod.work = work
     mod.fail_on = None
+    mod.fail_after_up = False  # fail only once `up` has run: the teardown, not the clearing `down` before it
     mod.ps_out = "abc123\n"
 
     def run(cmd, check=False, **kw):
         mod.calls.append(cmd)
-        if mod.fail_on and mod.fail_on in cmd:
+        if mod.fail_on and mod.fail_on in cmd and (not mod.fail_after_up or "up" in verbs(mod)):
             if not check:
                 return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
             raise subprocess.CalledProcessError(1, cmd)
@@ -78,8 +79,25 @@ def test_teardown_is_down_with_volumes_not_stop(smoke):
 def test_keep_leaves_the_stack_and_its_work_dir(smoke, monkeypatch):
     monkeypatch.setattr(smoke.sys, "argv", ["smoke-demo.py", "--keep"])
     assert smoke.main() == 0
-    assert not {"down", "stop"} & set(verbs(smoke))
+    assert "stop" not in verbs(smoke)
+    assert "down" not in verbs(smoke)[verbs(smoke).index("up"):], "torn down despite --keep"
     assert (smoke.work / "smoke.env").exists()
+
+
+def test_a_stack_left_by_an_earlier_keep_run_is_cleared_not_reused(smoke):
+    assert smoke.main() == 0
+    first = verbs(smoke).index("down")
+    assert first < verbs(smoke).index("up")
+    cleared = [c for c in smoke.calls if "down" in c][0]
+    assert {"-p", "halo-smoke", "-v", "--remove-orphans"} <= set(cleared)
+
+
+def test_a_stack_that_cannot_be_cleared_is_not_reused(smoke):
+    smoke.fail_on = "down"
+    with pytest.raises(subprocess.CalledProcessError):
+        smoke.main()
+    assert "up" not in verbs(smoke)
+    assert not smoke.work.exists()
 
 
 def test_a_service_with_no_containers_is_a_failed_check_not_a_crash(smoke):
@@ -90,7 +108,7 @@ def test_a_service_with_no_containers_is_a_failed_check_not_a_crash(smoke):
 
 
 def test_a_failed_teardown_does_not_mask_the_result(smoke, capsys):
-    smoke.fail_on = "down"
+    smoke.fail_on, smoke.fail_after_up = "down", True
     assert smoke.main() == 0
     assert "teardown failed" in capsys.readouterr().out
     assert not smoke.work.exists()

@@ -214,6 +214,11 @@ def main():
         try:
             # Inside the try: a half-failed `up` still leaves containers and
             # the published port behind, and the teardown must reach them.
+            # Before `up`: an earlier --keep run leaves this project running,
+            # and `up` would reuse its containers, whose bind mounts point
+            # into that run's work dir, so this run would test old config.
+            # Checked: a stack that can't be cleared must not be reused.
+            compose("down", "-v", "--remove-orphans", "-t", "3")
             compose("up", "-d", "--quiet-pull")
             deadline = time.time() + 180
             while time.time() < deadline:
