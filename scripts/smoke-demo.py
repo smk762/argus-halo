@@ -75,7 +75,9 @@ def build(work: Path) -> Path:
     for p in (work, *work.rglob("*")):
         p.chmod(0o755 if p.is_dir() else 0o644)
     (work / "compose.yaml").write_text(yaml.safe_dump(doc))
-    (work / "smoke.env").write_text("".join(f"{k}={v}\n" for k, v in ENV.items()))
+    env = work / "smoke.env"  # compose reads it; no container mounts it, so only we need to
+    env.touch(mode=0o600)
+    env.write_text("".join(f"{k}={v}\n" for k, v in ENV.items()))
     return work / "compose.yaml"
 
 
@@ -170,7 +172,7 @@ def probe():
     expect("a scan inside the root works", code, 200, text)
     if code == 200:
         scan = json.loads(text)["scan_id"]
-        for dest in ("/tmp/out", "out", "../../tmp/out"):
+        for dest in ("/tmp/out", "out", "../../tmp/out"):  # noqa: S108 -- a dest curator must refuse, never written
             refused("POST", "/api/curator/export", 400, {"scan_id": scan, "dest": dest})
         refused("POST", "/api/curator/export", (400, 403), {"scan_id": scan, "dest": "out", "mode": "move"})
 
@@ -190,8 +192,10 @@ def secrets(compose):
         if not ids:
             continue
         env = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}", *ids],
-                             capture_output=True, text=True, check=True).stdout
-        expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env, False)
+                             capture_output=True, text=True, check=False)
+        expect(f"{svc} can be inspected", env.returncode, 0, env.stderr or "")
+        if env.returncode == 0:
+            expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env.stdout, False)
 
 
 def main():
@@ -223,13 +227,16 @@ def main():
                 compose("logs", "--tail", "30")
         finally:
             if keep:
-                print(f"left running on http://127.0.0.1:{EDGE} (Host: {HOST}); project halo-smoke")
+                print(f"left running on http://127.0.0.1:{EDGE} (Host: {HOST}); project halo-smoke; files in {work}")
             else:
                 # `down -v`, not `stop`: the project name is fixed, so anything
                 # left (containers, network, caddy_data) would carry into the
                 # next run. The project is the smoke test's own; nothing else
-                # lives in it.
-                compose("down", "-v", "--remove-orphans", "-t", "3")
+                # lives in it. Unchecked, so a failing teardown can't hide why
+                # the run failed.
+                down = compose("down", "-v", "--remove-orphans", "-t", "3", check=False)
+                if down.returncode:
+                    print(f"teardown failed ({down.returncode}); run: docker compose -p halo-smoke down -v")
     finally:
         if not keep:
             shutil.rmtree(work, ignore_errors=True)

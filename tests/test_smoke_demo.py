@@ -29,6 +29,7 @@ def smoke(monkeypatch, tmp_path):
         (w / "compose.yaml").write_text("services: {}\n")
         return w / "compose.yaml"
 
+    mod.real_build = mod.build
     monkeypatch.setattr(mod, "build", build)
     monkeypatch.setattr(mod, "call", lambda *a, **kw: (200, "", {}))
     monkeypatch.setattr(mod, "probe", lambda: None)
@@ -41,6 +42,8 @@ def smoke(monkeypatch, tmp_path):
     def run(cmd, check=False, **kw):
         mod.calls.append(cmd)
         if mod.fail_on and mod.fail_on in cmd:
+            if not check:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
             raise subprocess.CalledProcessError(1, cmd)
         if cmd[:2] == ["docker", "inspect"] and len(cmd) <= 4:
             raise subprocess.CalledProcessError(1, cmd, stderr='"docker inspect" requires at least 1 argument.')
@@ -84,3 +87,16 @@ def test_a_service_with_no_containers_is_a_failed_check_not_a_crash(smoke):
     smoke.secrets(lambda *a, **kw: smoke.subprocess.run(["docker", "compose", "-f", "x", *a], **kw))
     assert "frontend is running" in smoke.failures
     assert len([f for f in smoke.failures if f.endswith("is running")]) == 7
+
+
+def test_a_failed_teardown_does_not_mask_the_result(smoke, capsys):
+    smoke.fail_on = "down"
+    assert smoke.main() == 0
+    assert "teardown failed" in capsys.readouterr().out
+    assert not smoke.work.exists()
+
+
+def test_smoke_env_is_private(smoke, tmp_path):
+    pytest.importorskip("yaml")
+    smoke.real_build(tmp_path)
+    assert (tmp_path / "smoke.env").stat().st_mode & 0o077 == 0

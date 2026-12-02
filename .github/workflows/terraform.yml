@@ -42,7 +42,7 @@ jobs:
       # The smoke script's own teardown and failure handling, with docker faked.
       - name: smoke script unit tests
         run: |
-          python3 -m pip install --quiet pytest pyyaml
+          python3 -m pip install --quiet pytest -r scripts/requirements.txt
           python3 -m pytest -q tests
 
       - uses: terraform-linters/setup-tflint@v6
@@ -57,7 +57,7 @@ jobs:
       # waf.tf's rate-limit expression still agree. See scripts/check-cloud-init.sh.
       - name: cloud-init render + Caddyfile + route/waf agreement
         run: |
-          python3 -m pip install --quiet pyyaml
+          python3 -m pip install --quiet -r scripts/requirements.txt
           ./scripts/check-cloud-init.sh
 
   # Boots the demo tier from its real compose file and pins, and proves what it
@@ -74,7 +74,7 @@ jobs:
 
       - name: boot and probe
         run: |
-          python3 -m pip install --quiet pyyaml
+          python3 -m pip install --quiet -r scripts/requirements.txt
           python3 scripts/smoke-demo.py
 
   # Remote plan runs in HCP Terraform, which holds the provider tokens as
