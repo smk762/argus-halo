@@ -1,4 +1,5 @@
-# Keeps the SHA-pinned actions in .github/workflows current, the suite's own argus-ci releases included.
+# Pin bumps arrive as PRs against dev, where the smoke test re-proves the public
+# surface before they can merge.
 version: 2
 updates:
   - package-ecosystem: docker-compose
