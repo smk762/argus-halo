@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -86,9 +87,13 @@ def call(method, path, body=None, direct=None, origin=f"http://{HOST}"):
     headers = {"Host": HOST, "Content-Type": "application/json"}
     if origin:
         headers["Origin"] = origin
-    req = urllib.request.Request(
-        base + path, method=method, headers=headers,
-        data=None if method == "GET" else json.dumps(body or {}).encode())
+    return fetch(base + path, method, headers, None if method == "GET" else json.dumps(body or {}).encode())
+
+
+def fetch(url, method, headers, data):
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise ValueError(f"refusing a non-http(s) URL: {url!r}")
+    req = urllib.request.Request(url, method=method, headers=headers, data=data)
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.status, r.read().decode(errors="replace"), r.headers

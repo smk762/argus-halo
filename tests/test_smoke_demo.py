@@ -118,3 +118,11 @@ def test_smoke_env_is_private(smoke, tmp_path):
     pytest.importorskip("yaml")
     smoke.real_build(tmp_path)
     assert (tmp_path / "smoke.env").stat().st_mode & 0o077 == 0
+
+
+def test_fetch_refuses_a_non_http_url(smoke, monkeypatch):
+    opened = []
+    monkeypatch.setattr(smoke.urllib.request, "urlopen", lambda *a, **kw: opened.append(a))
+    with pytest.raises(ValueError):
+        smoke.fetch("file:///etc/passwd", "GET", {}, None)
+    assert not opened
