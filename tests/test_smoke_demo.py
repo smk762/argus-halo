@@ -104,7 +104,22 @@ def test_a_service_with_no_containers_is_a_failed_check_not_a_crash(smoke):
     smoke.ps_out = ""
     smoke.secrets(lambda *a, **kw: smoke.subprocess.run(["docker", "compose", "-f", "x", *a], **kw))
     assert "frontend is running" in smoke.failures
-    assert len([f for f in smoke.failures if f.endswith("is running")]) == 7
+    assert len([f for f in smoke.failures if f.endswith("is running")]) == 8
+
+
+def test_a_service_token_outside_its_service_and_caddy_fails(smoke, monkeypatch):
+    run = smoke.subprocess.run
+    leaked = '["ARGUS_LENS_API_TOKEN=%s"]' % smoke.TOKENS["lens"]
+
+    def inspect(cmd, **kw):
+        if cmd[:2] == ["docker", "inspect"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=leaked, stderr="")
+        return run(cmd, **kw)
+
+    monkeypatch.setattr(smoke.subprocess, "run", inspect)
+    smoke.secrets(lambda *a, **kw: smoke.subprocess.run(["docker", "compose", "-f", "x", *a], **kw))
+    flagged = sorted(f.split()[0] for f in smoke.failures if f.endswith("lens's token"))
+    assert flagged == ["atlas", "curator", "forge", "frontend", "proof", "quarry"]
 
 
 def test_a_failed_teardown_does_not_mask_the_result(smoke, capsys):

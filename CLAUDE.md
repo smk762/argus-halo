@@ -35,6 +35,7 @@ Each rule names what fails when it is broken. **UNENFORCED** means only this fil
 | Let the Caddy namespaces, `waf.tf` and the frontend's `ARGUS_*_URL` disagree | `check`; `smoke` reads the rendered page |
 | Match a WAF path case-sensitively, or without its `/*` form | `check` |
 | Give a service the whole `.env`, or anything but lens the caption key | `check`; `smoke` inspects the containers |
+| Give a service token to anything but its service and Caddy, or send it on another service's route (ADR 0011) | `check`; `smoke` inspects the containers |
 | Mount demo data writable | `check` |
 | Interpolate a `${VAR}` the rendered env does not define | `check` |
 | Restore a tape or seed over live data | `check` (marker guard); `SEED_FORCE=1` is the operator override |

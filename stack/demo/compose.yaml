@@ -22,6 +22,12 @@ services:
     environment:
       # Resolves the {$DOMAIN} site address in the Caddyfile.
       - DOMAIN=${DOMAIN}
+      # The service tokens (docs/adr/0011). The Caddyfile adds each one to
+      # the requests it routes to that service, after the edge refusals, so
+      # the edge is the only way a write reaches lens, curator or forge.
+      - ARGUS_LENS_API_TOKEN=${ARGUS_LENS_API_TOKEN}
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN}
+      - ARGUS_FORGE_API_TOKEN=${ARGUS_FORGE_API_TOKEN}
     volumes:
       # The FIXED path apply.sh installs (truncate-in-place), not the in-tree
       # copy: argus-update swaps the stack tree by mv, and a bind mount pins
@@ -85,6 +91,9 @@ services:
       - LENS_READ_ONLY=1
       - LENS_URL_FETCH=off
       - LENS_TRUSTED_HOSTS=${DOMAIN}
+      # Every POST needs it once the pin passes the token release; Caddy
+      # sends it (docs/adr/0011).
+      - ARGUS_LENS_API_TOKEN=${ARGUS_LENS_API_TOKEN}
     command: ["argus-lens", "serve", "--host", "0.0.0.0", "--port", "8100"]
 
   curator:
@@ -98,6 +107,7 @@ services:
       - CURATOR_TRUSTED_HOSTS=${DOMAIN}
       - CURATOR_ALLOW_MOVE=0
       - CURATOR_ALLOW_DELETE=0
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN}
     command: ["argus-curator", "serve", "--host", "0.0.0.0", "--port", "8101"]
     volumes:
       - /srv/argus/samples:${ARGUS_CURATOR_SCAN_ROOT}:ro
@@ -123,6 +133,11 @@ services:
     environment:
       - ARGUS_FORGE_EXPORT_ROOT=${ARGUS_FORGE_EXPORT_ROOT}
       - ARGUS_FORGE_READONLY=1
+      - ARGUS_FORGE_API_TOKEN=${ARGUS_FORGE_API_TOKEN}
+    # The image's own command plus an explicit --host: the suite now binds
+    # loopback unless told otherwise (cortex DEFAULT_BIND), and Caddy reaches
+    # forge across the compose network.
+    command: ["argus-forge", "serve", "--host", "0.0.0.0", "--port", "8103", "--cors"]
     volumes:
       - /srv/argus/exports:${ARGUS_FORGE_EXPORT_ROOT}:ro
 

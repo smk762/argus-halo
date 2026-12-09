@@ -49,6 +49,9 @@ a fixed setting belongs on the service instead. Where each value comes from:
 | `ARGUS_OPENAI_COMPAT_BASE_URL` | lens | `lens_caption_base_url` | `https://api.cerebras.ai/v1` | no |
 | `ARGUS_OPENAI_COMPAT_MODEL` | lens | `lens_caption_model` | `gemma-4-31b` | no |
 | `ARGUS_OPENAI_COMPAT_API_KEY` | lens | `lens_caption_api_key` (**HCP**) | `""` → **required to caption** | **yes** |
+| `ARGUS_LENS_API_TOKEN` | lens, caddy | `random_password` | generated | **yes** |
+| `ARGUS_CURATOR_API_TOKEN` | curator, caddy | `random_password` | generated | **yes** |
+| `ARGUS_FORGE_API_TOKEN` | forge, caddy | `random_password` | generated | **yes** |
 | `CORTEX_PG_URL` | *reserved* | core output | derived | **yes** |
 | `CORTEX_QDRANT_URL` | *reserved* | core output | derived | no |
 | `CORTEX_S3_ENDPOINT` | *reserved* | core output | derived | no |
@@ -68,6 +71,15 @@ is a `user_data` change, which replaces the host. They ride `argus-update`:
 | `ATLAS_ALLOW_BAKE` | atlas | empty | empty is off; `POST /bake` stays 403 |
 | `ATLAS_ALLOW_OSM` | atlas | empty | empty is off; the host is not an Overpass proxy |
 | `ATLAS_JOBS_DIR` / `ATLAS_DEM_DIR` | atlas | image defaults | mount targets; both `:ro` |
+
+The service tokens (cortex ADR-0012) are write credentials: lens, curator and
+forge refuse every write without theirs. Caddy adds each one on its service's
+route, after the edge refusals, so the demo's captioning, scanning, upload and
+config dry-run keep working
+([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)).
+`scripts/check-cloud-init.sh` fails the build if any other container names one.
+`ARGUS_PLAIN_HTTP_KEY_HOSTS` is not set, because no cortex client here sends a
+token.
 
 `CORTEX_*` is reserved: nothing running here consumes it yet, so no container
 receives it. The core stores are provisioned and seeded ahead of lens's

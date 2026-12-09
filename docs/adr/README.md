@@ -21,3 +21,4 @@ and only the old one's `status` and `superseded-by` change. An agent may draft a
 | [0008](0008-fetch-service-definitions-not-user-data.md) | Fetch service definitions from `stack/`, not `user_data` | accepted | 2026-07-24 |
 | [0009](0009-use-silo-in-place-of-minio.md) | Use Silo as the object store in place of MinIO | accepted | 2026-11-24 |
 | [0010](0010-no-octopus-deploy-while-the-stack-is-down.md) | Do not deploy through Octopus Deploy while the stack is down | accepted | 2026-11-28 |
+| [0011](0011-caddy-holds-the-service-tokens.md) | Caddy holds the service tokens and sends them on the writes it routes | proposed | 2026-12-09 |
