@@ -50,6 +50,11 @@ ENV = {
     "ARGUS_PROOF_EXPORTS_DIR": "/srv/argus/proof/exports",
     "ARGUS_PROOF_RUNS_DIR": "/srv/argus/proof/runs",
 }
+# Service tokens (docs/adr/0011): Caddy adds each to its service's route, so the
+# edge probes send none. Direct probes send it, as Caddy would, so that what they
+# test is the service's own switch and not the token check in front of it.
+TOKENS = {svc: f"smoke-{svc}-token" for svc in ("lens", "curator", "forge")}
+ENV.update({f"ARGUS_{svc.upper()}_API_TOKEN": tok for svc, tok in TOKENS.items()})
 failures = []
 
 
@@ -82,9 +87,11 @@ def build(work: Path) -> Path:
     return work / "compose.yaml"
 
 
-def call(method, path, body=None, direct=None, origin=f"http://{HOST}"):
+def call(method, path, body=None, direct=None, origin=f"http://{HOST}", token=True):
     base = f"http://127.0.0.1:1{DIRECT[direct]}" if direct else f"http://127.0.0.1:{EDGE}"
     headers = {"Host": HOST, "Content-Type": "application/json"}
+    if direct in TOKENS and token:
+        headers["Authorization"] = f"Bearer {TOKENS[direct]}"
     if origin:
         headers["Origin"] = origin
     return fetch(base + path, method, headers, None if method == "GET" else json.dumps(body or {}).encode())
@@ -181,6 +188,18 @@ def probe():
             refused("POST", "/api/curator/export", 400, {"scan_id": scan, "dest": dest})
         refused("POST", "/api/curator/export", (400, 403), {"scan_id": scan, "dest": "out", "mode": "move"})
 
+    print("service tokens")
+    # Edge writes carry Caddy's token: curator's scan below proves it.
+    for svc, path in (("lens", "/caption"), ("curator", "/scan/folder"), ("forge", "/config")):
+        # A pin from before the token release reports nothing and checks nothing.
+        required = health(svc)[1].get("api_token_required")
+        if required is None:
+            print(f"  skip {svc}: this pin predates service tokens")
+            continue
+        expect(f"{svc} requires its token", required, True)
+        code, text, _ = call("POST", path, direct=svc, token=False)
+        expect(f"POST {path} without the token -> 401 (behind the edge, {svc})", code, 401, text)
+
     print("cross-site writes")
     for svc, path, body in (("curator", "/api/curator/scan/folder", {"folder": "/srv/argus/samples"}),
                             ("lens", "/api/lens/caption", {})):
@@ -190,7 +209,7 @@ def probe():
 
 def secrets(compose):
     print("secrets")
-    for svc in ("frontend", "caddy", "curator", "quarry", "forge", "proof", "atlas"):
+    for svc in ("frontend", "caddy", "lens", "curator", "quarry", "forge", "proof", "atlas"):
         ps = compose("ps", "-q", svc, capture_output=True, text=True, check=False)
         ids = ps.stdout.split() if ps.returncode == 0 else []
         expect(f"{svc} is running", bool(ids), True, ps.stderr or "")
@@ -200,7 +219,11 @@ def secrets(compose):
                              capture_output=True, text=True, check=False)
         expect(f"{svc} can be inspected", env.returncode, 0, env.stderr or "")
         if env.returncode == 0:
-            expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env.stdout, False)
+            if svc != "lens":
+                expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env.stdout, False)
+            for owner, tok in TOKENS.items():
+                if svc not in (owner, "caddy"):
+                    expect(f"{svc} does not hold {owner}'s token", tok in env.stdout, False)
 
 
 def main():

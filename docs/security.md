@@ -10,7 +10,9 @@ controls, in the order a request meets them, and what checks each one.
 | Hetzner firewall | demo: 80/443 open, SSH from `admin_ip`. core: SSH and Grafana from `admin_ip`, no data ports | `terraform test` |
 | Variable validation | `admin_ip` must be a CIDR of /8 or longer, so `0.0.0.0/0` fails the plan | `terraform test` |
 | Caddy | `/admin`, writes, outbound fetches, GPU work and `DELETE` refused before any route; body caps | `check-cloud-init.sh`, smoke test |
+| Caddy | Adds each service's token to the writes it routes, after the refusals ([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)) | `check-cloud-init.sh`, smoke test |
 | Service | Each service's read-only switches and path containment | smoke test, `check-cloud-init.sh` |
+| Service | lens, curator and forge refuse a write without their token (`401`), so nothing behind the edge writes to them directly | smoke test, once a pin reports `api_token_required` |
 | Container | Data mounted `:ro`; only Caddy publishes a port; each service holds only its own config | `check-cloud-init.sh`, smoke test |
 | Network | Stores bind to the private interface of a second host | compose, runbook section 4 |
 
@@ -35,7 +37,10 @@ compose file, Caddyfile and pins, then checks that:
 - case changes, doubled slashes, `..` segments and percent-encoding do not slip
   past the edge refusals;
 - lens and curator refuse cross-site writes;
-- only lens holds the caption key.
+- only lens holds the caption key, and each service token is held only by its
+  service and Caddy;
+- on a pin that enforces service tokens, lens, curator and forge answer `401` to
+  a write without one behind the edge.
 
 It runs in CI on every pull request. Routes that remove things (curator purge
 and delete, atlas purge, any `DELETE`) are **not** called, because a regression
@@ -54,4 +59,6 @@ would make the probe destructive. Their edge refusal is asserted statically by
   Terraform and `*.tfvars` is gitignored. They also reach the hosts in
   `user_data`, readable through the Hetzner metadata service from the host.
 - Containment limits what a caller can reach. There is no authentication on the
-  public API.
+  public API: the service tokens authenticate Caddy, not the visitor
+  ([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)). Whatever the edge
+  allows, any visitor may do.

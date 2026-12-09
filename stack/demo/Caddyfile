@@ -76,8 +76,18 @@
     respond "not available on the public demo" 403
   }
 
+  # lens, curator and forge refuse every write without a bearer token
+  # (cortex ADR-0012). The demo's visitors have none, so Caddy adds it, after
+  # @admin, @offlimits and @delete have refused what the demo never serves:
+  # the writes the demo offers (caption, scan, upload, a config dry-run) keep
+  # working, and nothing else on the compose network can write to a service
+  # without coming through these refusals. header_up REPLACES any
+  # Authorization a client sends. {env.*} is read at request time, so the
+  # token never appears in the adapted config. See docs/adr/0011.
   handle_path /api/lens/* {
-    reverse_proxy lens:8100
+    reverse_proxy lens:8100 {
+      header_up Authorization "Bearer {env.ARGUS_LENS_API_TOKEN}"
+    }
   }
 
   handle_path /api/curator/* {
@@ -89,7 +99,9 @@
     request_body {
       max_size 32MB
     }
-    reverse_proxy curator:8101
+    reverse_proxy curator:8101 {
+      header_up Authorization "Bearer {env.ARGUS_CURATOR_API_TOKEN}"
+    }
   }
 
   handle_path /api/quarry/* {
@@ -103,7 +115,9 @@
     request_body {
       max_size 32MB
     }
-    reverse_proxy forge:8103
+    reverse_proxy forge:8103 {
+      header_up Authorization "Bearer {env.ARGUS_FORGE_API_TOKEN}"
+    }
   }
 
   handle_path /api/proof/* {

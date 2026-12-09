@@ -72,6 +72,9 @@ output "demo" {
     lens_caption_base_url = "https://api.cerebras.ai/v1"
     lens_caption_model    = "gemma-4-31b"
     lens_caption_api_key  = "placeholder"
+    lens_api_token        = "placeholder"
+    curator_api_token     = "placeholder"
+    forge_api_token       = "placeholder"
     stack_tarball_url     = "https://codeload.github.com/smk762/argus-halo/tar.gz/main"
   })
 }
@@ -421,6 +424,24 @@ holders = sorted(n for n, svc in tiers["demo"].items()
                  if "ARGUS_OPENAI_COMPAT_API_KEY" in env_of(svc))
 if holders != ["lens"]:
     sys.exit(f"error: only lens may hold the caption key; held by {holders}")
+
+# Service tokens (docs/adr/0011): each service holds its own and Caddy holds
+# all three, adding the matching one only on that service's route. A token on
+# any other container is a write credential it has no use for.
+for svc, port in (("lens", 8100), ("curator", 8101), ("forge", 8103)):
+    var = f"ARGUS_{svc.upper()}_API_TOKEN"
+    holders = sorted(n for n, s in tiers["demo"].items() if var in env_of(s))
+    if holders != sorted(["caddy", svc]):
+        sys.exit(f"error: only {svc} and caddy may hold {var}; held by {holders}")
+    if env_of(tiers["demo"][svc]).get(var) != f"${{{var}}}":
+        sys.exit(f"error: {svc} must take {var} from the rendered .env")
+    route = re.search(rf"handle_path /api/{svc}/\*\s*\{{(.*?)\n  \}}", caddyfile, re.S)
+    want = f'reverse_proxy {svc}:{port} {{\n      header_up Authorization "Bearer {{env.{var}}}"'
+    if not route or want not in route.group(1):
+        sys.exit(f"error: /api/{svc}/* must proxy with `header_up Authorization \"Bearer {{env.{var}}}\"`")
+    others = re.findall(r"env\.(ARGUS_[A-Z]+_API_TOKEN)", caddyfile.replace(route.group(0), ""))
+    if var in others:
+        sys.exit(f"error: {var} is sent on a route other than /api/{svc}/*")
 
 for name, svc in tiers["demo"].items():
     rw = [v for v in svc.get("volumes") or [] if v.startswith("/srv/") and not v.endswith(":ro")]
