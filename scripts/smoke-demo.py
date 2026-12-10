@@ -18,15 +18,14 @@ statically instead.
 
 Needs docker (with compose) and python3 + pyyaml.
 """
+import http.client
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 import yaml
@@ -98,16 +97,25 @@ def call(method, path, body=None, direct=None, origin=f"http://{HOST}", token=Tr
 
 
 def fetch(url, method, headers, data):
-    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
-        raise ValueError(f"refusing a non-http(s) URL: {url!r}")
-    req = urllib.request.Request(url, method=method, headers=headers, data=data)
+    # http.client speaks only HTTP, so no file:, ftp: or data: handler is
+    # reachable from here (urllib.request.urlopen would open any of them).
+    # Every probe is plain HTTP to 127.0.0.1, and a redirect is returned as-is
+    # rather than followed, so a refusal can't hide behind one.
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "http" or not parts.hostname:
+        raise ValueError(f"refusing a non-http URL: {url!r}")
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    conn = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=30)
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status, r.read().decode(errors="replace"), r.headers
-    except urllib.error.HTTPError as e:
-        return e.code, e.read().decode(errors="replace"), e.headers
+        conn.request(method, path, body=data, headers=headers)
+        r = conn.getresponse()
+        return r.status, r.read().decode(errors="replace"), r.headers
     except OSError as e:
         return 0, str(e), {}
+    finally:
+        conn.close()
 
 
 def expect(label, got, want, detail=""):

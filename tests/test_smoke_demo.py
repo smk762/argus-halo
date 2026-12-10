@@ -2,9 +2,12 @@
 
 No docker here: subprocess.run, build and the probes are replaced, so this runs anywhere with pytest.
 """
+import http.server
 import importlib.util
+import socket
 import subprocess
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -135,9 +138,70 @@ def test_smoke_env_is_private(smoke, tmp_path):
     assert (tmp_path / "smoke.env").stat().st_mode & 0o077 == 0
 
 
-def test_fetch_refuses_a_non_http_url(smoke, monkeypatch):
+@pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://127.0.0.1/x", "data:,x", "https://127.0.0.1/",
+                                 "http:///etc/passwd"])
+def test_fetch_refuses_a_non_http_url(smoke, monkeypatch, url):
     opened = []
-    monkeypatch.setattr(smoke.urllib.request, "urlopen", lambda *a, **kw: opened.append(a))
+    monkeypatch.setattr(smoke.http.client, "HTTPConnection", lambda *a, **kw: opened.append(a))
     with pytest.raises(ValueError):
-        smoke.fetch("file:///etc/passwd", "GET", {}, None)
+        smoke.fetch(url, "GET", {}, None)
     assert not opened
+
+
+@pytest.fixture
+def server():
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(("GET", self.path, self.headers.get("Host"), None))
+            if self.path == "/moved":
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("X-Probe", "yes")
+            self.end_headers()
+            self.wfile.write(b"hello")
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(("POST", self.path, self.headers.get("Host"), body))
+            self.send_response(403)
+            self.end_headers()
+            self.wfile.write(b"no")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", seen
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_fetch_returns_status_body_and_headers(smoke, server):
+    base, seen = server
+    code, text, headers = smoke.fetch(base + "/api/lens//x/../y?path=/etc", "GET", {"Host": "argus.example.test"}, None)
+    assert (code, text, headers.get("X-Probe")) == (200, "hello", "yes")
+    assert seen == [("GET", "/api/lens//x/../y?path=/etc", "argus.example.test", None)], "path or Host rewritten"
+
+
+def test_fetch_reports_a_refusal_and_does_not_follow_a_redirect(smoke, server):
+    base, seen = server
+    assert smoke.fetch(base + "/run", "POST", {}, b"{}")[:2] == (403, "no")
+    assert smoke.fetch(base + "/moved", "GET", {}, None)[0] == 302
+    assert [s[1] for s in seen] == ["/run", "/moved"]
+
+
+def test_fetch_reports_a_closed_port_as_zero(smoke, server):
+    base, _ = server
+    port = int(base.rsplit(":", 1)[1])
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        free = s.getsockname()[1]
+    assert free != port
+    assert smoke.fetch(f"http://127.0.0.1:{free}/", "GET", {}, None)[0] == 0
