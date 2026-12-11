@@ -197,6 +197,15 @@ def test_fetch_reports_a_refusal_and_does_not_follow_a_redirect(smoke, server):
     assert [s[1] for s in seen] == ["/run", "/moved"]
 
 
+def test_fetch_turns_a_bad_status_line_into_a_failed_check(smoke, monkeypatch):
+    def boom(self, *args, **kwargs):
+        raise smoke.http.client.BadStatusLine("bad")
+
+    monkeypatch.setattr(smoke.http.client.HTTPConnection, "request", boom)
+    code, text, headers = smoke.fetch("http://127.0.0.1:9/", "GET", {}, None)
+    assert code == 0 and headers == {} and "bad" in text
+
+
 def test_fetch_reports_a_closed_port_as_zero(smoke, server):
     base, _ = server
     port = int(base.rsplit(":", 1)[1])

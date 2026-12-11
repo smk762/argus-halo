@@ -112,7 +112,9 @@ def fetch(url, method, headers, data):
         conn.request(method, path, body=data, headers=headers)
         r = conn.getresponse()
         return r.status, r.read().decode(errors="replace"), r.headers
-    except OSError as e:
+    except (OSError, http.client.HTTPException) as e:
+        # BadStatusLine and IncompleteRead are not OSErrors. Callers expect a
+        # failed check, not a crash, when the other end speaks badly.
         return 0, str(e), {}
     finally:
         conn.close()
