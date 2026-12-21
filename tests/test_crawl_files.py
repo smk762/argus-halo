@@ -8,9 +8,25 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 
 
 def test_crawlers_are_allowed_and_the_sitemap_lists_the_page():
-    home = re.search(r'<link rel="canonical" href="([^"]+)"', (WEB / "index.html").read_text()).group(1)
+    home = re.search(
+        r'<link rel="canonical" href="([^"]+)"', (WEB / "index.html").read_text()
+    ).group(1)
     robots = RobotFileParser()
     robots.parse((WEB / "robots.txt").read_text().splitlines())
     assert robots.can_fetch("Googlebot", home)
     assert robots.site_maps() == [f"{home}sitemap.xml"]
-    assert re.findall(r"<loc>([^<]+)</loc>", (WEB / "sitemap.xml").read_text()) == [home]
+    assert re.findall(r"<loc>([^<]+)</loc>", (WEB / "sitemap.xml").read_text()) == [
+        home
+    ]
+
+
+def test_csp_allows_cloudflare_web_analytics():
+    headers = (WEB / "_headers").read_text()
+    csp = re.search(r"Content-Security-Policy:\s*(.+)", headers).group(1)
+    directives = {
+        parts[0]: parts[1:]
+        for part in csp.split(";")
+        if (parts := part.strip().split())
+    }
+    assert "https://static.cloudflareinsights.com" in directives["script-src"]
+    assert "https://cloudflareinsights.com" in directives["connect-src"]
