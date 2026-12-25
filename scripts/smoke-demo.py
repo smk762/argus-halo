@@ -196,6 +196,8 @@ def probe():
 
     print("refused by the service itself")
     refused("POST", "/run", 403, direct="forge")
+    refused("POST", "/caption/url", 400, {"image_url": f"http://{HOST}/x.jpg"}, direct="lens",
+            contains="URL fetching is disabled")
     for method, path in (("POST", "/run/stream"), ("POST", "/score"), ("PUT", "/report/x"),
                          ("POST", "/report/x/hitl"), ("POST", "/report/x/refine")):
         refused(method, path, 403, direct="proof")

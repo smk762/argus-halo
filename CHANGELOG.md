@@ -11,6 +11,10 @@ bump may break things.
   reads. Rotating the Postgres or MinIO password now rebuilds core alone, unless the same apply picks up a new
   `tape_dump_url`, which both hosts carry. The key set is part of `user_data`, so the next apply **replaces the demo
   host**.
+- lens and atlas are configured through their `ARGUS_LENS_*` and `ARGUS_ATLAS_*` names, which the pinned images read.
+  quarry gets both names, because its pin reads only the old ones. The `.env` keys are unchanged, so this does not
+  replace the host. Rolling lens back before 0.20.0 or atlas before 0.7.0 needs the old names again.
+- `build-tape.sh` takes the quarry pool from `ARGUS_QUARRY_HOME` too; `QUARRY_HOME` still works.
 
 ### Fixed
 

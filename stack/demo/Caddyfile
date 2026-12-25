@@ -105,8 +105,8 @@
   # limits nothing a visitor can do. It only stops a caller that reaches
   # lens:8100 without coming through here. What bounds a visitor is
   # @offlimits (with the token sent, lens's /v1, /immich, /caption/folder and
-  # /caption/url would otherwise pass its own check), LENS_READ_ONLY,
-  # LENS_URL_FETCH=off and the waf.tf rate limit.
+  # /caption/url would otherwise pass its own check), ARGUS_LENS_READ_ONLY,
+  # ARGUS_LENS_URL_FETCH=off and the waf.tf rate limit.
   handle_path /api/lens/* {
     # /caption takes an image body. The edge rate limit counts requests, not
     # bytes, and the body is read before lens refuses anything, so cap it

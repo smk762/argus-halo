@@ -64,17 +64,22 @@ Where each value comes from:
 | `ARGUS_CURATOR_API_TOKEN` | curator, caddy | `random_password` | generated | **yes** |
 | `ARGUS_FORGE_API_TOKEN` | forge, caddy | `random_password` | generated | **yes** |
 
+These are the names in `.env`. Compose hands lens its four caption settings as
+`ARGUS_LENS_BACKEND` and `ARGUS_LENS_OPENAI_COMPAT_*`, and quarry its pool as both
+`ARGUS_QUARRY_HOME` and `QUARRY_HOME`: the services renamed their own variables
+(cortex ADR-0010), but renaming a key in `.env` would replace the host.
+
 A few flags are set on the service in `stack/demo/compose.yaml` rather than in
 this file. They are fixed demo posture, not secrets, and a change to `.env`
 is a `user_data` change, which replaces the host. They ride `argus-update`:
 
 | Key | Service | Value | Why it is not in `.env` |
 |---|---|---|---|
-| `ARGUS_REFINE` | lens | `off` | lens 0.10 refines with local Ollama unless this is off |
-| `QUARRY_ALLOW_FETCH` | quarry | `0` | the archive slice fetch is quarry 0.3's one write route |
-| `ATLAS_ALLOW_BAKE` | atlas | empty | empty is off; `POST /bake` stays 403 |
-| `ATLAS_ALLOW_OSM` | atlas | empty | empty is off; the host is not an Overpass proxy |
-| `ATLAS_JOBS_DIR` / `ATLAS_DEM_DIR` | atlas | image defaults | mount targets; both `:ro` |
+| `ARGUS_LENS_REFINE` | lens | `off` | lens 0.10 refines with local Ollama unless this is off |
+| `ARGUS_QUARRY_ALLOW_FETCH` and `QUARRY_ALLOW_FETCH` | quarry | `0` | the archive slice fetch is quarry 0.3's one write route; the pinned image reads only the old name |
+| `ARGUS_ATLAS_ALLOW_BAKE` | atlas | empty | empty is off; `POST /bake` stays 403 |
+| `ARGUS_ATLAS_ALLOW_OSM` | atlas | empty | empty is off; the host is not an Overpass proxy |
+| `ARGUS_ATLAS_JOBS_DIR` / `ARGUS_ATLAS_DEM_DIR` | atlas | image defaults | mount targets; both `:ro` |
 | `ARGUS_CSP_REPORT_URL` | frontend | `/api/csp-reports/` | where browsers send CSP reports (argus-studio#224); the slash is the route |
 | `CSP_REPORTS_ORIGIN` | csp-reports | `https://${DOMAIN}` | the summary drops reports about other origins' documents |
 
@@ -94,7 +99,7 @@ The change that switches it on adds the keys lens needs, from `modules/core`'s o
 Until then lens captions through an OpenAI-compatible vision endpoint; set
 `lens_caption_api_key` in HCP or captions return `401`.
 
-Fixed posture (`LENS_READ_ONLY`, `ARGUS_PROOF_READ_ONLY`, `QUARRY_ALLOW_FETCH`
+Fixed posture (`ARGUS_LENS_READ_ONLY`, `ARGUS_PROOF_READ_ONLY`, `ARGUS_QUARRY_ALLOW_FETCH`
 and the rest) is set on each service in
 [stack/demo/compose.yaml](../stack/demo/compose.yaml), where the checker asserts it.
 
