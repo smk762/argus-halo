@@ -59,7 +59,7 @@ def test_browser_write_services_trust_the_demo_host():
     # guard allows that host only when it is listed; without it, /config (and
     # caption/scan) answer 403 to the demo's own frontend.
     text = _text("stack/demo/compose.yaml")
-    assert "LENS_TRUSTED_HOSTS=${DOMAIN}" in text
+    assert "- ARGUS_LENS_TRUSTED_HOSTS=${DOMAIN}" in text
     assert "CURATOR_TRUSTED_HOSTS=${DOMAIN}" in text
     assert "ARGUS_FORGE_TRUSTED_HOSTS=${DOMAIN}" in text
 

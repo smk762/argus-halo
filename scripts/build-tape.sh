@@ -14,7 +14,7 @@
 #     qdrant/<collection>.snapshot  one Qdrant snapshot per collection
 #     blobs/...                     a mirror of the S3/MinIO bucket's objects
 #     demo/samples/...              curator live-mode corpus (argus-halo#14)
-#     demo/quarry/...               quarry provenance pool (QUARRY_HOME)
+#     demo/quarry/...               quarry provenance pool (ARGUS_QUARRY_HOME)
 #     demo/exports/...              curated export forge renders configs from
 #     demo/proof/...                precomputed EvalReports proof replays (#9)
 #     demo/atlas/...                finished atlas jobs (job.json, previews, PMTiles)
@@ -46,7 +46,7 @@
 # builds). The demo host extracts these; core ignores them:
 #
 #     SRC_SAMPLES        curator live-mode corpus  -> demo/samples (argus-halo#14)
-#     SRC_QUARRY_HOME    quarry provenance pool    -> demo/quarry  (or $QUARRY_HOME)
+#     SRC_QUARRY_HOME    quarry provenance pool    -> demo/quarry  (or $ARGUS_QUARRY_HOME, or the old $QUARRY_HOME)
 #     SRC_FORGE_EXPORTS  curated export + captions -> demo/exports
 #     SRC_PROOF_DIR      precomputed EvalReports    -> demo/proof
 #     SRC_ATLAS_JOBS     finished atlas jobs        -> demo/atlas
@@ -98,7 +98,7 @@ MC_IMAGE="${MC_IMAGE:-pgsty/mc:RELEASE.2026-11-12T00-00-00Z}"
 
 # Demo-tier seed sources (#9). Each optional -- unset means that tier ships empty.
 SRC_SAMPLES="${SRC_SAMPLES:-}"
-SRC_QUARRY_HOME="${SRC_QUARRY_HOME:-${QUARRY_HOME:-}}"
+SRC_QUARRY_HOME="${SRC_QUARRY_HOME:-${ARGUS_QUARRY_HOME:-${QUARRY_HOME:-}}}"
 SRC_FORGE_EXPORTS="${SRC_FORGE_EXPORTS:-}"
 SRC_PROOF_DIR="${SRC_PROOF_DIR:-}"
 

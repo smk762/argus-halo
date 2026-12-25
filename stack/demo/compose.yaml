@@ -77,6 +77,12 @@ services:
   # MOVING A PIN IS A SECURITY CHANGE. Caddy passes each namespace through, so
   # a service's own gating is the public boundary. scripts/smoke-demo.py boots
   # this file and probes every refusal relied on below; CI runs it.
+  #
+  # A service's own variables are ARGUS_<SERVICE>_<NAME> (cortex ADR-0010). An
+  # image from before its service's rename ignores the new name without a word,
+  # which can switch a guard off, so a new name stands alone only where the pinned
+  # tag reads it. The .env keys on the right-hand side keep their names: that
+  # file is user_data, and changing it replaces the host.
 
   lens:
     # Captions through an OpenAI-compatible endpoint; there is no GPU here.
@@ -84,19 +90,21 @@ services:
     image: ghcr.io/smk762/argus-lens:0.20.0
     restart: unless-stopped
     environment:
-      - ARGUS_BACKEND=${ARGUS_BACKEND}
-      - ARGUS_OPENAI_COMPAT_BASE_URL=${ARGUS_OPENAI_COMPAT_BASE_URL}
-      - ARGUS_OPENAI_COMPAT_MODEL=${ARGUS_OPENAI_COMPAT_MODEL}
-      - ARGUS_OPENAI_COMPAT_API_KEY=${ARGUS_OPENAI_COMPAT_API_KEY}
+      # lens reads the ARGUS_LENS_* names from 0.20.0. Rolling this pin back past
+      # it needs the old ones (LENS_READ_ONLY, LENS_URL_FETCH, ...) again.
+      - ARGUS_LENS_BACKEND=${ARGUS_BACKEND}
+      - ARGUS_LENS_OPENAI_COMPAT_BASE_URL=${ARGUS_OPENAI_COMPAT_BASE_URL}
+      - ARGUS_LENS_OPENAI_COMPAT_MODEL=${ARGUS_OPENAI_COMPAT_MODEL}
+      - ARGUS_LENS_OPENAI_COMPAT_API_KEY=${ARGUS_OPENAI_COMPAT_API_KEY}
       # A caller may not pick a backend that would download weights or run a
       # model on this host's CPU.
-      - ARGUS_ALLOWED_BACKENDS=${ARGUS_BACKEND}
+      - ARGUS_LENS_ALLOWED_BACKENDS=${ARGUS_BACKEND}
       # Refinement defaults on and would call an Ollama that is not here.
-      - ARGUS_REFINE=off
+      - ARGUS_LENS_REFINE=off
       # No sidecar writes, and no fetching caller-supplied URLs.
-      - LENS_READ_ONLY=1
-      - LENS_URL_FETCH=off
-      - LENS_TRUSTED_HOSTS=${DOMAIN}
+      - ARGUS_LENS_READ_ONLY=1
+      - ARGUS_LENS_URL_FETCH=off
+      - ARGUS_LENS_TRUSTED_HOSTS=${DOMAIN}
       # Every POST needs it (lens 0.19.0+; 401 without it, 503 if unset);
       # Caddy sends it (docs/adr/0011).
       - ARGUS_LENS_API_TOKEN=${ARGUS_LENS_API_TOKEN}
@@ -110,6 +118,7 @@ services:
     environment:
       - ARGUS_CURATOR_SCAN_ROOT=${ARGUS_CURATOR_SCAN_ROOT}
       - ARGUS_CURATOR_EXPORT_ROOT=${ARGUS_CURATOR_EXPORT_ROOT}
+      # curator 0.28.0 reads these three under their CURATOR_* names only.
       - CURATOR_TRUSTED_HOSTS=${DOMAIN}
       - CURATOR_ALLOW_MOVE=0
       - CURATOR_ALLOW_DELETE=0
@@ -127,7 +136,11 @@ services:
     image: ghcr.io/smk762/argus-quarry:0.5.0
     restart: unless-stopped
     environment:
+      # Both names: 0.5.0 and 0.6.0 read only QUARRY_*. Drop the old pair once
+      # the pin is a release whose settings.py declares ARGUS_QUARRY_* (after 0.6.0).
+      - ARGUS_QUARRY_HOME=${QUARRY_HOME}
       - QUARRY_HOME=${QUARRY_HOME}
+      - ARGUS_QUARRY_ALLOW_FETCH=0
       - QUARRY_ALLOW_FETCH=0
     volumes:
       - /srv/argus/quarry:${QUARRY_HOME}:ro
@@ -175,10 +188,12 @@ services:
     image: ghcr.io/smk762/argus-atlas:0.7.0
     restart: unless-stopped
     environment:
-      - ATLAS_JOBS_DIR=/data/out/atlas
-      - ATLAS_DEM_DIR=/data/dem
-      - ATLAS_ALLOW_BAKE=
-      - ATLAS_ALLOW_OSM=
+      # atlas reads the ARGUS_ATLAS_* names from 0.7.0, whose image sets both
+      # directories under them, so the old ATLAS_*_DIR would be ignored here.
+      - ARGUS_ATLAS_JOBS_DIR=/data/out/atlas
+      - ARGUS_ATLAS_DEM_DIR=/data/dem
+      - ARGUS_ATLAS_ALLOW_BAKE=
+      - ARGUS_ATLAS_ALLOW_OSM=
     volumes:
       - /srv/argus/atlas:/data/out/atlas:ro
       - /srv/argus/dem:/data/dem:ro

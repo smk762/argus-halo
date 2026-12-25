@@ -2,6 +2,7 @@
 
 Each test runs the shipped lines, not a copy, so it fails when the script's own check does.
 """
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -135,3 +136,58 @@ def test_a_registry_that_does_not_answer_is_skipped(token, code):
 def test_an_answered_manifest_is_pullable():
     result = pullable(GRANTED, "200")
     assert result.returncode == 0 and "pullable" in result.stdout
+
+
+def posture(tmp_path, old="", new=""):
+    """The declared-posture check, over the shipped stack with one edit to the demo compose file."""
+    shutil.copytree(ROOT / "stack", tmp_path / "stack")
+    path = tmp_path / "stack/demo/compose.yaml"
+    compose = path.read_text()
+    assert old in compose
+    path.write_text(compose.replace(old, new, 1))
+    return run_python(heredoc('python3 - "$repo" "$caddyfile" <<\'PY\'\n'), tmp_path, ROOT / "stack/demo/Caddyfile")
+
+
+def test_the_shipped_posture_passes(tmp_path):
+    result = posture(tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(("svc", "line"), [
+    ("lens", "ARGUS_LENS_READ_ONLY=1"),
+    ("lens", "ARGUS_LENS_URL_FETCH=off"),
+    ("lens", "ARGUS_LENS_ALLOWED_BACKENDS=${ARGUS_BACKEND}"),
+    ("lens", "ARGUS_LENS_TRUSTED_HOSTS=${DOMAIN}"),
+    # quarry's pin reads only the old names, so losing one of those loses the setting.
+    ("quarry", "      - QUARRY_ALLOW_FETCH=0"),
+    ("quarry", "      - QUARRY_HOME=${QUARRY_HOME}"),
+    ("quarry", "ARGUS_QUARRY_ALLOW_FETCH=0"),
+    ("atlas", "ARGUS_ATLAS_ALLOW_BAKE="),
+    ("atlas", "ARGUS_ATLAS_ALLOW_OSM="),
+])
+def test_a_dropped_guard_fails(tmp_path, svc, line):
+    result = posture(tmp_path, line, line.replace(line.split("=")[0].split()[-1], "UNRELATED"))
+    assert result.returncode != 0 and f"{svc} must declare" in result.stderr
+
+
+@pytest.mark.parametrize("line", [
+    "ARGUS_LENS_OPENAI_COMPAT_API_KEY=x", "ARGUS_OPENAI_COMPAT_API_KEY=x", "OTHER=${ARGUS_OPENAI_COMPAT_API_KEY}",
+])
+def test_the_caption_key_on_another_service_is_refused(tmp_path, line):
+    known = "      - ARGUS_PROOF_READ_ONLY=1\n"
+    result = posture(tmp_path, known, known + f"      - {line}\n")
+    assert result.returncode != 0 and "only lens may hold the caption key" in result.stderr
+
+
+@pytest.mark.parametrize(("env", "want"), [
+    ({"QUARRY_HOME": "old"}, "old"),
+    ({"QUARRY_HOME": "old", "ARGUS_QUARRY_HOME": "new"}, "new"),
+    ({"QUARRY_HOME": "old", "ARGUS_QUARRY_HOME": "new", "SRC_QUARRY_HOME": "src"}, "src"),
+    ({}, ""),
+])
+def test_the_tape_takes_the_quarry_pool_from_either_name(env, want):
+    text = (ROOT / "scripts/build-tape.sh").read_text()
+    line = next(ln for ln in text.splitlines() if ln.startswith("SRC_QUARRY_HOME="))
+    result = subprocess.run(["bash", "-uc", line + '\nprintf %s "$SRC_QUARRY_HOME"'], capture_output=True, text=True,
+                            timeout=60, env={"PATH": "/usr/bin:/bin", **env})
+    assert (result.returncode, result.stdout) == (0, want)

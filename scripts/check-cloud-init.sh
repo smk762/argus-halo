@@ -417,16 +417,18 @@ if gpu:
     sys.exit(f"error: GPU image variants on the public demo: {gpu}")
 
 # The read-only switches are load-bearing (several are not image defaults), so
-# deleting or flipping one is a build failure rather than a review catch.
+# deleting or flipping one is a build failure rather than a review catch. Each is
+# the name the pinned image reads; quarry's pin predates its rename, so it needs both.
 required = {
-    "lens": {"LENS_READ_ONLY": "1", "LENS_URL_FETCH": "off", "ARGUS_REFINE": "off",
-             "LENS_TRUSTED_HOSTS": "${DOMAIN}"},
+    "lens": {"ARGUS_LENS_READ_ONLY": "1", "ARGUS_LENS_URL_FETCH": "off", "ARGUS_LENS_REFINE": "off",
+             "ARGUS_LENS_ALLOWED_BACKENDS": "${ARGUS_BACKEND}", "ARGUS_LENS_TRUSTED_HOSTS": "${DOMAIN}"},
     "curator": {"CURATOR_ALLOW_MOVE": "0", "CURATOR_ALLOW_DELETE": "0",
                 "CURATOR_TRUSTED_HOSTS": "${DOMAIN}"},
-    "quarry": {"QUARRY_ALLOW_FETCH": "0"},
+    "quarry": {"QUARRY_ALLOW_FETCH": "0", "ARGUS_QUARRY_ALLOW_FETCH": "0",
+               "QUARRY_HOME": "${QUARRY_HOME}", "ARGUS_QUARRY_HOME": "${QUARRY_HOME}"},
     "forge": {"ARGUS_FORGE_READONLY": "1", "ARGUS_FORGE_TRUSTED_HOSTS": "${DOMAIN}"},
     "proof": {"ARGUS_PROOF_READ_ONLY": "1"},
-    "atlas": {"ATLAS_ALLOW_BAKE": "", "ATLAS_ALLOW_OSM": ""},
+    "atlas": {"ARGUS_ATLAS_ALLOW_BAKE": "", "ARGUS_ATLAS_ALLOW_OSM": ""},
 }
 for name, want in required.items():
     got = env_of(tiers["demo"][name])
@@ -439,8 +441,9 @@ for tier, services in tiers.items():
     leaky = sorted(n for n, svc in services.items() if "env_file" in svc)
     if leaky:
         sys.exit(f"error: stack/{tier} services {leaky} use env_file; list the keys each one needs")
+# By name or by value, so neither a rename nor an alias can hide a holder.
 holders = sorted(n for n, svc in tiers["demo"].items()
-                 if "ARGUS_OPENAI_COMPAT_API_KEY" in env_of(svc))
+                 if any("OPENAI_COMPAT_API_KEY" in k + v for k, v in env_of(svc).items()))
 if holders != ["lens"]:
     sys.exit(f"error: only lens may hold the caption key; held by {holders}")
 
