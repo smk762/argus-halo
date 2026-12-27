@@ -30,7 +30,7 @@ compose file, Caddyfile and pins, then checks that:
 
 - forge refuses training, proof refuses evaluation and writes, atlas refuses
   bakes and OSM fetches, and quarry refuses archive fetches, at the edge and
-  again behind it;
+  again behind it (quarry with a `503`, because it is given no service token);
 - curator rejects absolute, relative and traversal paths on `/scan/folder`,
   `/folders`, `/thumb` and `/image`; refuses `/export` with no export root; and
   refuses `mode=move`;

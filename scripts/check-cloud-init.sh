@@ -418,14 +418,13 @@ if gpu:
 
 # The read-only switches are load-bearing (several are not image defaults), so
 # deleting or flipping one is a build failure rather than a review catch. Each is
-# the name the pinned image reads; quarry's pin predates its rename, so it needs both.
+# the name the pinned image reads.
 required = {
     "lens": {"ARGUS_LENS_READ_ONLY": "1", "ARGUS_LENS_URL_FETCH": "off", "ARGUS_LENS_REFINE": "off",
              "ARGUS_LENS_ALLOWED_BACKENDS": "${ARGUS_BACKEND}", "ARGUS_LENS_TRUSTED_HOSTS": "${DOMAIN}"},
-    "curator": {"CURATOR_ALLOW_MOVE": "0", "CURATOR_ALLOW_DELETE": "0",
-                "CURATOR_TRUSTED_HOSTS": "${DOMAIN}"},
-    "quarry": {"QUARRY_ALLOW_FETCH": "0", "ARGUS_QUARRY_ALLOW_FETCH": "0",
-               "QUARRY_HOME": "${QUARRY_HOME}", "ARGUS_QUARRY_HOME": "${QUARRY_HOME}"},
+    "curator": {"ARGUS_CURATOR_ALLOW_MOVE": "0", "ARGUS_CURATOR_ALLOW_DELETE": "0",
+                "ARGUS_CURATOR_TRUSTED_HOSTS": "${DOMAIN}"},
+    "quarry": {"ARGUS_QUARRY_ALLOW_FETCH": "0", "ARGUS_QUARRY_HOME": "${QUARRY_HOME}"},
     "forge": {"ARGUS_FORGE_READONLY": "1", "ARGUS_FORGE_TRUSTED_HOSTS": "${DOMAIN}"},
     "proof": {"ARGUS_PROOF_READ_ONLY": "1"},
     "atlas": {"ARGUS_ATLAS_ALLOW_BAKE": "", "ARGUS_ATLAS_ALLOW_OSM": ""},

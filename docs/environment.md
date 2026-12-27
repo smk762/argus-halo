@@ -65,8 +65,8 @@ Where each value comes from:
 | `ARGUS_FORGE_API_TOKEN` | forge, caddy | `random_password` | generated | **yes** |
 
 These are the names in `.env`. Compose hands lens its four caption settings as
-`ARGUS_LENS_BACKEND` and `ARGUS_LENS_OPENAI_COMPAT_*`, and quarry its pool as both
-`ARGUS_QUARRY_HOME` and `QUARRY_HOME`: the services renamed their own variables
+`ARGUS_LENS_BACKEND` and `ARGUS_LENS_OPENAI_COMPAT_*`, and quarry its pool
+(`QUARRY_HOME` in `.env`) as `ARGUS_QUARRY_HOME`: the services renamed their own variables
 (cortex ADR-0010), but renaming a key in `.env` would replace the host.
 
 A few flags are set on the service in `stack/demo/compose.yaml` rather than in
@@ -76,7 +76,9 @@ is a `user_data` change, which replaces the host. They ride `argus-update`:
 | Key | Service | Value | Why it is not in `.env` |
 |---|---|---|---|
 | `ARGUS_LENS_REFINE` | lens | `off` | lens 0.10 refines with local Ollama unless this is off |
-| `ARGUS_QUARRY_ALLOW_FETCH` and `QUARRY_ALLOW_FETCH` | quarry | `0` | the archive slice fetch is quarry 0.3's one write route; the pinned image reads only the old name |
+| `ARGUS_QUARRY_ALLOW_FETCH` | quarry | `0` | the archive slice fetch is quarry's one write route |
+| `ARGUS_CURATOR_TRUSTED_HOSTS` | curator | `${DOMAIN}` | curator refuses any other host name, reads included |
+| `ARGUS_CURATOR_ALLOW_MOVE` / `ARGUS_CURATOR_ALLOW_DELETE` | curator | `0` | no destructive export, no deleting scanned images |
 | `ARGUS_ATLAS_ALLOW_BAKE` | atlas | empty | empty is off; `POST /bake` stays 403 |
 | `ARGUS_ATLAS_ALLOW_OSM` | atlas | empty | empty is off; the host is not an Overpass proxy |
 | `ARGUS_ATLAS_JOBS_DIR` / `ARGUS_ATLAS_DEM_DIR` | atlas | image defaults | mount targets; both `:ro` |
@@ -89,6 +91,9 @@ route, after the edge refusals, so the demo's captioning, scanning, upload and
 config dry-run keep working
 ([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)).
 `scripts/check-cloud-init.sh` fails the build if any other container names one.
+quarry and proof take a service token too, and are given none on purpose: nothing
+here writes to them, and without a token quarry answers every write `503`, as proof
+would if it were not read-only.
 `ARGUS_PLAIN_HTTP_KEY_HOSTS` is not set, because no cortex client here sends a
 token.
 

@@ -113,15 +113,16 @@ services:
   curator:
     # CPU image. The scan root arms path containment; the empty export root
     # makes /export refuse; move and delete stay at their off defaults.
-    image: ghcr.io/smk762/argus-curator:0.28.0
+    image: ghcr.io/smk762/argus-curator:0.29.0
     restart: unless-stopped
     environment:
       - ARGUS_CURATOR_SCAN_ROOT=${ARGUS_CURATOR_SCAN_ROOT}
       - ARGUS_CURATOR_EXPORT_ROOT=${ARGUS_CURATOR_EXPORT_ROOT}
-      # curator 0.28.0 reads these three under their CURATOR_* names only.
-      - CURATOR_TRUSTED_HOSTS=${DOMAIN}
-      - CURATOR_ALLOW_MOVE=0
-      - CURATOR_ALLOW_DELETE=0
+      # curator reads these three names from 0.29.0. Rolling this pin back past
+      # it needs CURATOR_TRUSTED_HOSTS, or every request through Caddy is a 403.
+      - ARGUS_CURATOR_TRUSTED_HOSTS=${DOMAIN}
+      - ARGUS_CURATOR_ALLOW_MOVE=0
+      - ARGUS_CURATOR_ALLOW_DELETE=0
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN}
     command: ["argus-curator", "serve", "--host", "0.0.0.0", "--port", "8101"]
     volumes:
@@ -133,15 +134,15 @@ services:
     # self-contained and world-readable: build-tape.sh checkpoints the WAL and
     # restore-seed.sh grants a+rX, since the image does not run as root. The
     # ~45 GB archive metadata behind the Sources view is not mounted.
-    image: ghcr.io/smk762/argus-quarry:0.5.0
+    image: ghcr.io/smk762/argus-quarry:0.7.0
     restart: unless-stopped
     environment:
-      # Both names: 0.5.0 and 0.6.0 read only QUARRY_*. Drop the old pair once
-      # the pin is a release whose settings.py declares ARGUS_QUARRY_* (after 0.6.0).
+      # quarry reads the ARGUS_QUARRY_* names from 0.7.0. Rolling this pin back
+      # past it needs QUARRY_HOME, or it serves an empty pool of its own.
       - ARGUS_QUARRY_HOME=${QUARRY_HOME}
-      - QUARRY_HOME=${QUARRY_HOME}
       - ARGUS_QUARRY_ALLOW_FETCH=0
-      - QUARRY_ALLOW_FETCH=0
+      # No ARGUS_QUARRY_API_TOKEN on purpose: without one every write answers
+      # 503, so the archive fetch has a second lock and nothing here needs it.
     volumes:
       - /srv/argus/quarry:${QUARRY_HOME}:ro
 
@@ -168,7 +169,9 @@ services:
   proof:
     # Evaluation replay. Read-only is NOT this image's default, so the flag is
     # load-bearing. Never the -score image: torch does not fit this host (#10).
-    image: ghcr.io/smk762/argus-proof:0.9.0
+    # No ARGUS_PROOF_API_TOKEN on purpose: read-only answers a write 403 first,
+    # and without a token the write would be a 503 even if that switch were lost.
+    image: ghcr.io/smk762/argus-proof:0.11.0
     restart: unless-stopped
     environment:
       - ARGUS_PROOF_READ_ONLY=1
