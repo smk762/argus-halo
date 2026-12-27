@@ -170,6 +170,7 @@ def probe():
     expect("proof read_only", health("proof")[1].get("read_only"), True)
     expect("forge training disabled", health("forge")[1].get("training"), "disabled")
     expect("quarry fetch off", health("quarry")[1].get("fetch_allowed"), False)
+    expect("quarry serves the mounted pool", health("quarry")[1].get("quarry_home"), ENV["QUARRY_HOME"])
     expect("lens read_only", health("lens")[1].get("read_only"), True)
     expect("lens backends pinned", health("lens")[1].get("allowed_backends"), ["openai-compat"])
     expect("curator export root unset", health("curator")[1].get("export_root", "missing"), None)
@@ -203,7 +204,10 @@ def probe():
         refused(method, path, 403, direct="proof")
     refused("POST", "/osm", 403, direct="atlas")
     refused("POST", "/bake/stream", 403, direct="atlas")
-    refused("POST", "/archives/pd12m/fetch", 403, {"archive": "pd12m", "subject": "x"}, direct="quarry")
+    # quarry holds no service token here, and its token check runs before ALLOW_FETCH: the write is closed (503).
+    # ALLOW_FETCH itself is the "quarry fetch off" check above.
+    refused("POST", "/archives/pd12m/fetch", 503, {"archive": "pd12m", "subject": "x"}, direct="quarry",
+            contains="ARGUS_QUARRY_API_TOKEN is not configured")
 
     print("curator containment")
     for d in ("/etc", "/", "../../etc", "/srv/argus/samples/../../etc"):

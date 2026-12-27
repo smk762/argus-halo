@@ -11,9 +11,13 @@ bump may break things.
   reads. Rotating the Postgres or MinIO password now rebuilds core alone, unless the same apply picks up a new
   `tape_dump_url`, which both hosts carry. The key set is part of `user_data`, so the next apply **replaces the demo
   host**.
-- lens and atlas are configured through their `ARGUS_LENS_*` and `ARGUS_ATLAS_*` names, which the pinned images read.
-  quarry gets both names, because its pin reads only the old ones. The `.env` keys are unchanged, so this does not
-  replace the host. Rolling lens back before 0.20.0 or atlas before 0.7.0 needs the old names again.
+- Pins: quarry 0.5.0 to 0.7.0, proof 0.9.0 to 0.11.0, curator 0.28.0 to 0.29.0. Data recorded with the
+  old versions still loads.
+- quarry and proof now require a service token for writes, and the demo gives them none: quarry's archive fetch answers
+  `503` behind the edge (it was `403`), and proof's writes stay `403` because it is read-only.
+- lens, atlas, quarry and curator are configured through their `ARGUS_<SERVICE>_*` names alone, which the pinned images
+  read. The `.env` keys are unchanged, so this does not replace the host. Rolling back lens before 0.20.0, atlas or
+  quarry before 0.7.0, or curator before 0.29.0 needs the old names again.
 - `build-tape.sh` takes the quarry pool from `ARGUS_QUARRY_HOME` too; `QUARRY_HOME` still works.
 
 ### Fixed

@@ -158,10 +158,12 @@ def test_the_shipped_posture_passes(tmp_path):
     ("lens", "ARGUS_LENS_URL_FETCH=off"),
     ("lens", "ARGUS_LENS_ALLOWED_BACKENDS=${ARGUS_BACKEND}"),
     ("lens", "ARGUS_LENS_TRUSTED_HOSTS=${DOMAIN}"),
-    # quarry's pin reads only the old names, so losing one of those loses the setting.
-    ("quarry", "      - QUARRY_ALLOW_FETCH=0"),
-    ("quarry", "      - QUARRY_HOME=${QUARRY_HOME}"),
+    ("curator", "ARGUS_CURATOR_TRUSTED_HOSTS=${DOMAIN}"),
+    ("curator", "ARGUS_CURATOR_ALLOW_MOVE=0"),
+    ("curator", "ARGUS_CURATOR_ALLOW_DELETE=0"),
+    ("quarry", "ARGUS_QUARRY_HOME=${QUARRY_HOME}"),
     ("quarry", "ARGUS_QUARRY_ALLOW_FETCH=0"),
+    ("proof", "ARGUS_PROOF_READ_ONLY=1"),
     ("atlas", "ARGUS_ATLAS_ALLOW_BAKE="),
     ("atlas", "ARGUS_ATLAS_ALLOW_OSM="),
 ])
