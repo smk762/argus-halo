@@ -47,6 +47,10 @@ bump may break things.
 - The project page's CSP lets Cloudflare Web Analytics send its data.
 - The demo forge lists `$DOMAIN` in `ARGUS_FORGE_TRUSTED_HOSTS`, so a same-origin
   `POST /config` from the studio frontend is not refused as cross-site.
+- Finishing a core restore that stopped partway keeps the stores it had already filled, instead of loading them again
+  over anything written since. Continuing with a different tape needs `TAPE_FORCE=1`.
+- Both restore scripts keep the presigned tape URL out of curl's command line, and a restore run by hand waits for a
+  running `argus-update`.
 
 ## [0.1.0] - 2026-12-21
 

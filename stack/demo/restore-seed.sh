@@ -18,6 +18,13 @@ set -a
 . /opt/argus/deploy.env
 set +a
 
+# One restore or converge at a time: they share the scratch names below.
+# argus-update already holds this lock on fd 9 when it runs us, and we inherit
+# that descriptor, so flock returns at once; a run by hand opens its own.
+LOCK=/opt/argus/.argus-update.lock
+[ /proc/self/fd/9 -ef "$LOCK" ] || exec 9>"$LOCK"
+flock -n 9 || { echo "waiting for another argus-update or restore to finish"; flock 9; }
+
 MARKER=/srv/argus/.seed-restored
 # Set while a forced re-seed is replacing data; records the tape URL so a
 # resumed run finishes with the same tape instead of falling back to deploy.env.
@@ -48,8 +55,11 @@ cd /srv/argus
 # presign so the message names the actual fix. See docs/runbook.md.
 rm -f tape.tar.zst
 curl_rc=0
-http_code="$(curl -sSL --retry 3 --retry-all-errors --retry-delay 5 \
-  --remove-on-error -o tape.tar.zst -w '%{http_code}' "$TAPE_URL")" || curl_rc=$?
+# The URL goes in on stdin: it is a bearer credential, and curl's argv is
+# readable in /proc.
+http_code="$(printf 'url = "%s"\n' "$TAPE_URL" \
+  | curl -sSL --retry 3 --retry-all-errors --retry-delay 5 \
+    --remove-on-error -o tape.tar.zst -w '%{http_code}' -K -)" || curl_rc=$?
 if [ "$curl_rc" -ne 0 ]; then
   rm -f tape.tar.zst
   echo "could not fetch the tape: curl exited $curl_rc -- transport (DNS/TLS/dropped)," >&2
