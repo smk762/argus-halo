@@ -15,3 +15,7 @@ domain = "stack.example.com"
 # Presigned R2 URL for the seeded lineage dump. Leave empty on first apply;
 # fill in once you've uploaded the tape. See docs/tape.md.
 tape_dump_url = ""
+
+# The same for the demo host's seed: a separate archive, so that the public host
+# never holds a URL for core's stores. `make tape` prints both.
+demo_tape_dump_url = ""

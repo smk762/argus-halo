@@ -108,9 +108,9 @@ module "demo" {
 
   stack_tarball_url = local.stack_tarball_url
 
-  # Same tape core restores, but the demo host reads only its demo/ subtree to
-  # seed the quarry/forge/proof/samples mounts (#9). One URL to rotate.
-  tape_dump_url = var.tape_dump_url
+  # Seeds the quarry/forge/proof/samples mounts (#9). Its own archive and URL,
+  # never core's: this host is public, and that URL reads every store.
+  tape_dump_url = var.demo_tape_dump_url
 
   # lens replays the tape's captions from core (ADR 0013).
   lens_replay_pg_url = module.core.lens_replay_pg_url

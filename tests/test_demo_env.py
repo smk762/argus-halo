@@ -28,3 +28,12 @@ def test_lens_replays_and_calls_no_hosted_model():
     template = (ROOT / "modules/demo/cloud-init.yaml.tftpl").read_text()
     assert re.findall(r"^\s*ARGUS_BACKEND=(.*)$", template, re.M) == ["replay"]
     assert "OPENAI_COMPAT" not in template + (ROOT / "stack/demo/compose.yaml").read_text()
+
+
+def test_the_demo_host_is_not_given_the_url_of_cores_tape():
+    # That URL reads every store, and this host is public.
+    main = (ROOT / "main.tf").read_text()
+    core, demo = (re.search(rf'^module "{m}" \{{\n(.*?)^\}}', main, re.S | re.M).group(1) for m in ("core", "demo"))
+    urls = [re.findall(r"^\s*tape_dump_url\s*=\s*(\S+)", body, re.M) for body in (core, demo)]
+    assert urls == [["var.tape_dump_url"], ["var.demo_tape_dump_url"]]
+    assert not re.search(r"var\.tape_dump_url", demo)

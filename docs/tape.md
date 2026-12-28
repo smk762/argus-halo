@@ -2,18 +2,21 @@
 
 The tape is the recorded pipeline run core restores on first boot: the lineage
 DAG (Postgres), the vectors (Qdrant), and the blobs (MinIO), in one
-`tape.tar.zst`.
+`tape.tar.zst`. A second archive, `demo-tape.tar.zst`, holds the files the demo
+host is seeded from. They are separate so that the public host never holds a URL
+that reads core's stores.
 
 1. Run the real pipeline locally against the sample datasets; cortex records lineage.
 2. `make tape` — dumps Postgres, snapshots **every** Qdrant collection, mirrors the
-   MinIO bucket, and packs `tape.tar.zst`. Point it at your local stores with
+   MinIO bucket, and packs both archives. Point it at your local stores with
    `SRC_*`, or load a cortex `.env` with `ENV_FILE=path/to/.env make tape` (a bare
    `source` won't survive `make`); see the header of
    [scripts/build-tape.sh](../scripts/build-tape.sh).
 3. Upload to the R2 bucket this repo creates. `make tape` does this for you when
-   the `R2_*` env is set (and prints a presigned URL); otherwise it stops at the
-   local archive and tells you the manual step.
-4. Set `tape_dump_url` to that presigned URL. Core restores on first boot via
+   the `R2_*` env is set (and prints a presigned URL for each archive); otherwise
+   it stops at the local archives and tells you the manual step.
+4. Set `tape_dump_url` and `demo_tape_dump_url` to those presigned URLs. `plan`
+   warns when only the first is set, and refuses the same object for both, or core's `tape.tar.zst` as the demo's. Core restores on first boot via
    `restore-tape.sh` (in [stack/core/](../stack/core/restore-tape.sh)),
    guarded by `/opt/argus/data/.tape-restored` so a re-run never clobbers live data.
 
@@ -37,12 +40,16 @@ rather than leaving core half-seeded.
 Archive layout — the contract shared by the builder and the restore script:
 
 ```
+tape.tar.zst
 lineage.sql                    pg_dump of the lineage DAG (schema + data)
 qdrant/<collection>.snapshot   one Qdrant snapshot per collection
 blobs/...                      a mirror of the S3/MinIO bucket
+MANIFEST                       row/collection/blob counts + source Qdrant version
+
+demo-tape.tar.zst
 demo/samples|quarry|exports|proof|atlas|dem
                                bind-mount seeds for the demo tier
-MANIFEST                       row/collection/blob counts + source Qdrant version
+MANIFEST                       the same file
 ```
 
 `demo/atlas` is a directory of finished jobs (each with `job.json`, previews

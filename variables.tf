@@ -143,6 +143,37 @@ variable "tape_dump_url" {
   }
 }
 
+variable "demo_tape_dump_url" {
+  description = <<-EOT
+    Presigned URL of the demo tape, which seeds the demo host's read-only data on
+    first boot. A separate archive from tape_dump_url, so the public host never
+    holds a URL that reads core's stores. Leave empty to start unseeded. `make
+    tape` prints both. Expires like tape_dump_url: refresh it before any apply
+    that recreates the demo host.
+  EOT
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = !can(regex("'", var.demo_tape_dump_url))
+    error_message = "demo_tape_dump_url must not contain a single quote: it is written quoted into /opt/argus/deploy.env, which the on-host scripts bash-source."
+  }
+
+  validation {
+    # Compared without the query string: the same object signed twice differs only there.
+    condition     = var.demo_tape_dump_url == "" || split("?", var.demo_tape_dump_url)[0] != split("?", var.tape_dump_url)[0]
+    error_message = "demo_tape_dump_url must not point at the same object as tape_dump_url: the demo host is public, and that archive holds every store."
+  }
+
+  validation {
+    # The check above misses the two URLs pasted into each other's variable, and
+    # core's URL set here alone. `make tape` always uploads core's under this name.
+    condition     = !endswith(split("?", var.demo_tape_dump_url)[0], "/tape.tar.zst")
+    error_message = "demo_tape_dump_url points at tape.tar.zst, which is core's tape: the demo host is public, and that archive holds every store. Use the demo-tape.tar.zst URL that make tape prints."
+  }
+}
+
 variable "stack_repo" {
   description = "GitHub repo (owner/name) each host fetches its stack/<tier>/ from (#18)."
   type        = string

@@ -169,7 +169,8 @@ run "project_page_hostname_is_rejected" {
 run "expired_tape_url_warns" {
   command = plan
   variables {
-    tape_dump_url = "https://example.com/t?X-Amz-Date=20200101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
+    tape_dump_url      = "https://example.com/t?X-Amz-Date=20200101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
+    demo_tape_dump_url = "https://example.com/demo-tape.tar.zst"
   }
   expect_failures = [check.tape_url_fresh]
 }
@@ -177,13 +178,57 @@ run "expired_tape_url_warns" {
 run "fresh_tape_url_is_quiet" {
   command = plan
   variables {
-    tape_dump_url = "https://example.com/t?X-Amz-Date=20990101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
+    tape_dump_url      = "https://example.com/t?X-Amz-Date=20990101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
+    demo_tape_dump_url = "https://example.com/d?X-Amz-Date=20990101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
   }
 }
 
 run "stable_tape_url_is_quiet" {
   command = plan
   variables {
+    tape_dump_url      = "https://example.com/tape.tar.zst"
+    demo_tape_dump_url = "https://example.com/demo-tape.tar.zst"
+  }
+}
+
+run "expired_demo_tape_url_warns" {
+  command = plan
+  variables {
+    demo_tape_dump_url = "https://example.com/d?X-Amz-Date=20200101T000000Z&X-Amz-Expires=604800&X-Amz-Signature=0"
+  }
+  expect_failures = [check.demo_tape_url_fresh]
+}
+
+run "a_core_tape_without_a_demo_tape_warns" {
+  command = plan
+  variables {
     tape_dump_url = "https://example.com/tape.tar.zst"
   }
+  expect_failures = [check.demo_tape_url_fresh]
+}
+
+run "the_demo_host_may_not_be_given_cores_tape" {
+  command = plan
+  variables {
+    tape_dump_url      = "https://example.com/tape.tar.zst?X-Amz-Signature=0"
+    demo_tape_dump_url = "https://example.com/tape.tar.zst?X-Amz-Signature=1"
+  }
+  expect_failures = [var.demo_tape_dump_url]
+}
+
+run "swapped_tape_urls_are_refused" {
+  command = plan
+  variables {
+    tape_dump_url      = "https://example.com/demo-tape.tar.zst?X-Amz-Signature=0"
+    demo_tape_dump_url = "https://example.com/tape.tar.zst?X-Amz-Signature=1"
+  }
+  expect_failures = [var.demo_tape_dump_url]
+}
+
+run "cores_tape_alone_is_refused_for_the_demo_host" {
+  command = plan
+  variables {
+    demo_tape_dump_url = "https://example.com/tape.tar.zst?X-Amz-Signature=1"
+  }
+  expect_failures = [var.demo_tape_dump_url]
 }
