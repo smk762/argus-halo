@@ -292,3 +292,8 @@ def test_expired_clients_do_not_fill_the_rate_table():
     handler.client_ip = lambda: "192.0.2.1"
     assert handler.over_rate() is False
     assert list(handler.hits) == ["192.0.2.1"]
+
+
+def test_an_extension_url_is_clamped_like_any_other():
+    kept = sink.strip_url("chrome-extension://" + "a" * 1500 + "/x.js")
+    assert kept.startswith("chrome-extension://aaa") and len(kept) == sink.FIELD_MAX

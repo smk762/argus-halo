@@ -88,7 +88,7 @@ def _origin(parts, scheme):
         host = f"[{host}]"  # hostname drops an IPv6 literal's brackets; without them the port is ambiguous
     path = parts.path if "@" not in parts.path else ""
     if scheme in EXTENSION_SCHEMES:
-        return f"{scheme}://{host}"  # the extension id is the useful part, its paths are not
+        return clamp(f"{scheme}://{host}")  # the extension id is the useful part, its paths are not
     prefix = f"{scheme}://" if scheme else ""
     return clamp(f"{prefix}{host}{port}{path}")
 
@@ -309,8 +309,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(405)
 
     def client_ip(self):
-        # Caddy overwrites this with Cloudflare's client address. It is a
-        # rate-limit key only: it is not stored and not logged.
+        # Cloudflare's client address, or the peer's own when the request did not
+        # come through Cloudflare (Caddyfile). A rate-limit key only: it is not
+        # stored and not logged.
         forwarded = (self.headers.get("CF-Connecting-IP") or "").split(",")[0].strip()
         return forwarded or self.client_address[0]
 
