@@ -386,7 +386,10 @@ docker run --rm \
       # the emptiness check catches a parse miss (an mc output-format change) so a
       # broken publish fails loudly instead of printing nothing and exiting 0.
       raw="$(mc share download --expire="$R2_URL_EXPIRY" "r2/$R2_BUCKET/$1")"
-      url="$(printf "%s\n" "$raw" | sed -n "s/^Share: //p")"
+      # Shell only: the mc image has no sed, grep or awk.
+      url="$(printf "%s\n" "$raw" | while IFS= read -r line; do
+        case "$line" in "Share: "*) printf "%s\n" "${line#Share: }" ;; esac
+      done)"
       if [ -z "$url" ]; then
         echo "could not parse a presigned URL from mc share output:" >&2
         printf "%s\n" "$raw" >&2
