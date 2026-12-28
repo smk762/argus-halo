@@ -42,10 +42,10 @@ services:
     # origin. Each is a path prefix on this origin, matching a Caddyfile
     # namespace; the browser requests /api/<service>/* and never needs CORS.
     #
-    # 0.7.1 reads ARGUS_<X>_BROWSER_URL. The old ARGUS_<X>_URL names are cortex's
+    # Studio reads ARGUS_<X>_BROWSER_URL. The old ARGUS_<X>_URL names are cortex's
     # server-side peer names; a path value under those names is only a
     # compatibility alias in studio, and must not be what this stack sets.
-    image: ghcr.io/smk762/argus-studio:0.7.1
+    image: ghcr.io/smk762/argus-studio:0.8.0
     restart: unless-stopped
     environment:
       - ARGUS_LENS_BROWSER_URL=/api/lens
@@ -87,7 +87,7 @@ services:
   lens:
     # Captions through an OpenAI-compatible endpoint; there is no GPU here.
     # The server binds loopback unless told otherwise, hence --host.
-    image: ghcr.io/smk762/argus-lens:0.20.0
+    image: ghcr.io/smk762/argus-lens:0.20.1
     restart: unless-stopped
     environment:
       # lens reads the ARGUS_LENS_* names from 0.20.0. Rolling this pin back past
@@ -113,7 +113,7 @@ services:
   curator:
     # CPU image. The scan root arms path containment; the empty export root
     # makes /export refuse; move and delete stay at their off defaults.
-    image: ghcr.io/smk762/argus-curator:0.29.0
+    image: ghcr.io/smk762/argus-curator:0.29.1
     restart: unless-stopped
     environment:
       - ARGUS_CURATOR_SCAN_ROOT=${ARGUS_CURATOR_SCAN_ROOT}
