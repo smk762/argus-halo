@@ -159,6 +159,21 @@ if [ "$src_qdrant_minor" != "$TAPE_QDRANT_MINOR" ]; then
 fi
 say "source qdrant $src_qdrant_version matches the restore pin ($TAPE_QDRANT_MINOR.x)"
 
+# --- 0b. postgres compatibility gate -----------------------------------------
+# A dump sets parameters by the version of pg_dump that wrote it, and an older
+# server refuses the ones it does not know (17 writes transaction_timeout, 16
+# aborts on it). Core loads the dump with ON_ERROR_STOP, so that fails there, at
+# first boot. Same reasoning as above: read the pin, and stop before any work.
+core_pg_major="$(sed -n 's#^[[:space:]]*image:[[:space:]]*postgres:\([0-9][0-9]*\).*#\1#p' \
+  "$CORE_COMPOSE" 2>/dev/null | head -1)"
+[ -n "$core_pg_major" ] || die "could not read the postgres pin from $CORE_COMPOSE -- run this from a checkout."
+pg_dump_major="$(pg_dump --version | sed -n 's/^pg_dump (PostgreSQL) \([0-9][0-9]*\).*/\1/p')"
+[ -n "$pg_dump_major" ] || die "could not read a version from \`pg_dump --version\`"
+if [ "$pg_dump_major" -gt "$core_pg_major" ]; then
+  die "pg_dump is version $pg_dump_major but core restores on Postgres $core_pg_major, which may refuse its dump.
+       Put a pg_dump $core_pg_major on PATH, or move the postgres pin in stack/core/compose.yaml."
+fi
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/qdrant" "$work/blobs"
