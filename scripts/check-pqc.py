@@ -27,6 +27,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -50,7 +52,10 @@ def report(status, check, detail=""):
 
 
 def cf_get(token, path):
-    req = urllib.request.Request(f"{API}{path}", headers={"Authorization": f"Bearer {token}"})
+    url = f"{API}{path}"
+    if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+        raise RuntimeError(f"refusing a non-http(s) URL: {url!r}")
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)["result"]
@@ -158,27 +163,31 @@ def check_origin_image():
         path = Path(d, "Caddyfile")
         path.write_text(conf)
         path.chmod(0o644)
-        cid = subprocess.run(
-            ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::8443",
-             "-v", f"{path}:/etc/caddy/Caddyfile:ro", image],
-            capture_output=True, text=True, check=True).stdout.strip()
+        cid = None
         try:
+            # docker run may pull the pinned image; the rest are local daemon calls.
+            cid = subprocess.run(
+                ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::8443",
+                 "-v", f"{path}:/etc/caddy/Caddyfile:ro", image],
+                capture_output=True, text=True, check=True, timeout=180).stdout.strip()
             port = subprocess.run(["docker", "port", cid, "8443/tcp"], capture_output=True,
-                                  text=True, check=True).stdout.split(":")[-1].strip()
+                                  text=True, check=True, timeout=20).stdout.split(":")[-1].strip()
             rc, out = 1, ""
             for _ in range(30):
                 rc, out = s_client("127.0.0.1", port, "-tls1_3", "-groups", PQ_GROUP, servername="localhost")
                 if rc == 0:
                     break
                 time.sleep(1)
-            go = subprocess.run(["docker", "exec", cid, "caddy", "build-info"], capture_output=True, text=True).stdout
+            go = subprocess.run(["docker", "exec", cid, "caddy", "build-info"],
+                                capture_output=True, text=True, timeout=20).stdout
             go = (re.search(r"^go\s+(\S+)", go, re.M) or [None, "go ?"])[1]
             if rc == 0:
                 report("ok", f"{PQ_GROUP} handshake", f"pinned Caddy accepts it (built with {go})")
             else:
                 report("FAIL", f"{PQ_GROUP} handshake", f"pinned Caddy refused (built with {go})")
         finally:
-            subprocess.run(["docker", "rm", "-f", cid], capture_output=True)
+            if cid:
+                subprocess.run(["docker", "rm", "-f", cid], capture_output=True, timeout=20)
 
 
 def main():
