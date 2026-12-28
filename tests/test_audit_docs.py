@@ -92,7 +92,7 @@ def test_runbook_resource_counts_match_the_configuration():
         for kind, name, body in re.findall(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}', path.read_text(), re.S | re.M):
             each = re.search(r"^  for_each\s*=\s*toset\(\[([^\]]*)\]\)", body, re.M)
             assert each or not re.search(r"^  (for_each|count)\s*=", body, re.M), f"{kind}.{name}: count it here"
-            found += [f"{kind}.{name}"] * (len(each.group(1).split(",")) if each else 1)
+            found += [f"{kind}.{name}"] * (len(re.findall(r'"[^"]*"', each.group(1))) if each else 1)
     runbook = (ROOT / "docs/runbook.md").read_text()
     section = runbook.split("## 3. Deploy", 1)[1].split("\n## ", 1)[0]
     assert f"({len(found)} resources)" in section

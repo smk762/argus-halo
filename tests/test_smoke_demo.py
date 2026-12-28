@@ -113,8 +113,10 @@ def test_a_service_with_no_containers_is_a_failed_check_not_a_crash(smoke):
 
 
 def test_a_hung_docker_command_is_a_failed_check_not_a_hang(smoke, monkeypatch):
+    limits = []
+
     def hang(cmd, timeout=None, **kw):
-        assert timeout, f"no timeout on {cmd}"
+        limits.append(timeout)
         raise subprocess.TimeoutExpired(cmd, timeout)
 
     run = smoke.subprocess.run
@@ -122,12 +124,13 @@ def test_a_hung_docker_command_is_a_failed_check_not_a_hang(smoke, monkeypatch):
                         lambda cmd, **kw: hang(cmd, **kw) if cmd[:2] == ["docker", "inspect"] else run(cmd, **kw))
     smoke.secrets(lambda *a, **kw: smoke.subprocess.run(["docker", "compose", "-f", "x", *a], **kw))
     assert len([f for f in smoke.failures if f.endswith("can be inspected")]) == 9
+    assert len(limits) == 9 and all(limits)
 
 
 def test_every_docker_command_has_a_timeout(smoke, monkeypatch):
     run, limits = smoke.subprocess.run, []
     monkeypatch.setattr(smoke.subprocess, "run",
-                        lambda cmd, timeout=None, **kw: (limits.append(timeout), run(cmd, **kw))[1])
+                        lambda cmd, timeout=None, **kw: (limits.append(timeout), run(cmd, timeout=timeout, **kw))[1])
     assert smoke.main() == 0
     assert limits and all(limits)
 

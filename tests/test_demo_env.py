@@ -13,7 +13,7 @@ def test_every_secret_on_the_demo_host_has_a_consumer():
     keys = {key for key, var in re.findall(r"^\s*([A-Z][A-Z0-9_]*)='?\$\{(\w+)\}", template, re.M) if var in secret}
     assert {"ARGUS_LENS_API_TOKEN", "TAPE_DUMP_URL"} <= keys, "the template is no longer read correctly"
     stack = "".join(p.read_text() for p in (ROOT / "stack/demo").iterdir() if p.is_file())
-    assert sorted(k for k in keys if f"${{{k}" not in stack and f"${k}" not in stack) == []
+    assert sorted(k for k in keys if not re.search(rf"\$\{{?{k}\b", stack)) == []
 
 
 def test_the_only_store_credential_on_the_demo_host_is_the_read_only_caption_role():

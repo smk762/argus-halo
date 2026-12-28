@@ -235,8 +235,11 @@ Expect the `node` (core + demo), `postgres`, `qdrant`, and `minio` jobs all `up`
 
 **CSP reports.** Browsers send CSP and Trusted Types violation reports to
 `/api/csp-reports/` once the studio pin reads `ARGUS_CSP_REPORT_URL`
-(argus-studio#224). The sink keeps per-day counts for 90 days and nothing that
-identifies a visitor. Its read side is a command on the host, never a route:
+(argus-studio#224). The sink keeps per-day counts for 90 days. It stores no
+address, full user agent, query string or fragment. It does store page paths and
+up to 80 characters of the script or markup that broke the rule, so treat its
+output as possibly holding something a visitor typed. Its read side is a command
+on the host, never a route:
 
 ```bash
 ssh root@$(terraform output -raw demo_ipv4) \
@@ -315,6 +318,11 @@ Skip for an empty-store demo. To seed from a recorded pipeline run:
    restore in place. The URL is baked into the on-host script at plan time, so
    pass a fresh one explicitly rather than expecting the script to pick up the
    workspace variable.
+
+**A re-apply can take the public demo offline.** It replaces every host whose tape
+URL changed, the demo host included: that host comes back with a new IPv4, an
+empty `caddy_data` volume and a newly issued certificate. To seed a demo that is
+already live, skip steps 2 and 3 and restore in place, as below.
 
 The presigned URL is a bearer credential for the whole tape, so keep it off
 command lines: a URL typed into the `ssh` command lands in your shell history
