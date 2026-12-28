@@ -76,3 +76,33 @@ def test_failed_envsubst_leaves_existing_prometheus_config_intact(host):
     assert result.returncode != 0
     assert prom.read_text() == original
     assert list(host.opt.glob("prometheus.yml.*")) == []
+
+
+READY = "TAPE_DUMP_URL=x\nDEMO_PRIVATE_IP=127.0.0.2\n"
+
+
+def test_a_config_prometheus_rejects_never_replaces_the_live_one(host):
+    (host.opt / "deploy.env").write_text(READY)
+    prom = host.opt / "prometheus.yml"
+    prom.write_text("global: {}\n")
+    host.fake("docker", '#!/usr/bin/env bash\necho "docker $*" >> "$FAKE_LOG"\n[[ "$*" != *promtool* ]]\n')
+    result = apply(host)
+    assert result.returncode != 0 and "prometheus.yml" in result.stderr
+    assert prom.read_text() == "global: {}\n"
+    assert " up -d" not in host.log.read_text()
+    assert list(host.opt.glob("prometheus.yml.*")) == []
+
+
+def test_the_config_check_mounts_the_candidate_over_the_services_own_path(host):
+    # `compose run` adds the service's volumes. On a first boot its config does not exist yet, so Docker
+    # would create a directory in its place and no later step could write the file.
+    (host.opt / "deploy.env").write_text(READY)
+    assert apply(host).returncode == 0
+    run = next(line for line in host.log.read_text().splitlines() if "promtool" in line)
+    target = next(v for v in service_volumes("prometheus") if v.startswith("/opt/argus/prometheus.yml:")).split(":")[1]
+    assert f":{target}:ro" in run and run.endswith(f"check config {target}")
+
+
+def service_volumes(service):
+    yaml = pytest.importorskip("yaml")
+    return yaml.safe_load((CORE / "compose.yaml").read_text())["services"][service]["volumes"]

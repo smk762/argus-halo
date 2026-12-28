@@ -25,6 +25,16 @@ tmp_prom="$(mktemp /opt/argus/prometheus.yml.XXXXXX)"
 trap 'rm -f "$tmp_prom"' EXIT
 envsubst '$PRIVATE_IP $DEMO_PRIVATE_IP' < prometheus.yml.tpl > "$tmp_prom"
 [ -s "$tmp_prom" ] || { echo "rendered prometheus.yml is empty" >&2; exit 1; }
+# Ask prometheus itself before the live file changes. A SIGHUP succeeds even when
+# the config is then rejected: the old one stays loaded, nothing says so, and the
+# bad file stops the container at its next start. 0644: promtool is not root.
+# Mounted over the service's own path: `run` brings the service's volumes along,
+# and on a first boot Docker would create the missing live file as a directory.
+chmod 644 "$tmp_prom"
+docker compose -p argus -f compose.yaml run --rm --no-deps -T \
+  -v "$tmp_prom:/etc/prometheus/prometheus.yml:ro" --entrypoint promtool prometheus \
+  check config /etc/prometheus/prometheus.yml </dev/null >&2 \
+  || { echo "could not validate the rendered prometheus.yml; the live file is unchanged" >&2; exit 1; }
 # Write through the existing file so the container's single-file bind mount
 # keeps its inode and sees the update on SIGHUP without a recreate.
 cat "$tmp_prom" > /opt/argus/prometheus.yml
