@@ -463,9 +463,11 @@ for svc, port in (("lens", 8100), ("curator", 8101), ("forge", 8103)):
         sys.exit(f"error: {var} is sent on a route other than /api/{svc}/*")
 
 for name, svc in tiers["demo"].items():
-    rw = [v for v in svc.get("volumes") or [] if v.startswith("/srv/") and not v.endswith(":ro")]
+    # Every host path, wherever it is: only a named volume may be writable.
+    rw = [v for v in svc.get("volumes") or [] if isinstance(v, dict) and v.get("type") != "volume" and not v.get("read_only")
+          or isinstance(v, str) and v[0] in "/.~$" and "ro" not in v.rsplit(":", 1)[-1].split(",")]
     if rw:
-        sys.exit(f"error: demo data must be mounted read-only; {name} has {rw}")
+        sys.exit(f"error: a host path must be mounted read-only on the demo tier; {name} has {rw}")
 
 # The CSP report sink (#35) is the one service whose code ships in this repo,
 # on a stock image, so its posture is declared here rather than by an image:

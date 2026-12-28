@@ -189,6 +189,25 @@ def test_a_store_credential_on_another_service_is_refused(tmp_path, line):
     assert result.returncode != 0 and "only lens may hold a store credential" in result.stderr
 
 
+@pytest.mark.parametrize("mount", [
+    "/srv/argus/proof:/x", "/opt/argus/.env:/x", "/var/lib/argus:/x:rw", "./local:/x", "/srv/argus/proof:/x:z",
+    "{type: bind, source: /etc, target: /x}",
+])
+def test_a_writable_host_path_is_refused_wherever_it_is(tmp_path, mount):
+    known = "      - caddy_data:/data\n"
+    result = posture(tmp_path, known, known + f"      - {mount}\n")
+    assert result.returncode != 0 and "must be mounted read-only" in result.stderr
+
+
+@pytest.mark.parametrize("mount", [
+    "/etc/x:/x:ro", "/:/x:ro,rslave", "named:/x", "{type: bind, source: /etc, target: /x, read_only: true}",
+])
+def test_a_read_only_host_path_or_a_named_volume_passes(tmp_path, mount):
+    known = "      - caddy_data:/data\n"
+    result = posture(tmp_path, known, known + f"      - {mount}\n")
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize(("env", "want"), [
     ({"QUARRY_HOME": "old"}, "old"),
     ({"QUARRY_HOME": "old", "ARGUS_QUARRY_HOME": "new"}, "new"),

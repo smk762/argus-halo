@@ -32,7 +32,7 @@ def smoke(monkeypatch, tmp_path):
         (w / "compose.yaml").write_text("services: {}\n")
         return w / "compose.yaml"
 
-    mod.real_build = mod.build
+    mod.real_build, mod.real_replay = mod.build, mod.replay
     monkeypatch.setattr(mod, "build", build)
     monkeypatch.setattr(mod, "call", lambda *a, **kw: (200, "", {}))
     monkeypatch.setattr(mod, "probe", lambda: None)
@@ -148,6 +148,22 @@ def test_a_service_token_outside_its_service_and_caddy_fails(smoke, monkeypatch)
     smoke.secrets(lambda *a, **kw: smoke.subprocess.run(["docker", "compose", "-f", "x", *a], **kw))
     flagged = sorted(f.split()[0] for f in smoke.failures if f.endswith("lens's token"))
     assert flagged == ["atlas", "csp-reports", "curator", "forge", "frontend", "proof", "quarry"]
+
+
+@pytest.mark.parametrize("error, denied", [
+    ("ERROR:  permission denied for table human_edit", True),
+    ("ERROR:  cannot execute UPDATE in a read-only transaction", True),
+    ('ERROR:  relation "human_edit" does not exist', False),
+    ("service \"postgres\" is not running", False),
+])
+def test_only_a_refusal_counts_as_a_denied_query(smoke, monkeypatch, error, denied):
+    def compose(*args, **kw):
+        failed = "lens_replay" in args
+        return subprocess.CompletedProcess(args, int(failed), stdout="", stderr=error if failed else "")
+
+    monkeypatch.setattr(smoke, "caption", lambda image: (200, "a recorded caption", {}))
+    smoke.real_replay(compose)
+    assert len([f for f in smoke.failures if f.startswith("lens's role can't")]) == (0 if denied else 5)
 
 
 def test_a_failed_teardown_does_not_mask_the_result(smoke, capsys):

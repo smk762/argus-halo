@@ -22,6 +22,7 @@ Needs docker (with compose) and python3 + pyyaml.
 import hashlib
 import http.client
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -381,7 +382,10 @@ INSERT INTO caption (asset_id, backend, final_caption) SELECT id, 'wd14', 'a rec
                       ("read another table", "SELECT * FROM human_edit"),
                       ("make a table", "CREATE TABLE t (i int)"),
                       ("make a temporary table", "SET default_transaction_read_only = off; CREATE TEMP TABLE t (i int)")):
-        expect(f"lens's role can't {what}", psql(sql, "lens_replay").returncode != 0, True)
+        done = psql(sql, "lens_replay")
+        # The refusal itself, not any failure: a missing table or a syntax error denies nothing.
+        refused = re.search(r"permission denied|read-only transaction", done.stderr or "")
+        expect(f"lens's role can't {what}", done.returncode != 0 and bool(refused), True, done.stderr or "")
 
 
 def secrets(compose):
