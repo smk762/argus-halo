@@ -1,4 +1,5 @@
 """stack/demo/Caddyfile edge refusals."""
+import ipaddress
 import re
 from pathlib import Path
 
@@ -38,3 +39,15 @@ def test_atlas_refusals_cover_their_sub_routes():
     atlas = {p.rstrip("/") for p in paths if p.startswith("/api/atlas/") and not p.endswith("*")}
     assert atlas, "no atlas refusals found"
     assert sorted(p for p in atlas if f"{p}/*" not in paths) == []
+
+
+def test_only_cloudflare_may_name_the_client_of_a_csp_report():
+    # A caller that reaches the origin directly could otherwise send a new CF-Connecting-IP with
+    # every request and never meet the sink's rate limit.
+    block = re.search(r"handle_path /api/csp-reports/\* \{(.+?)\n  \}", CADDY.read_text(), re.S).group(1)
+    ranges = re.search(r"@direct not remote_ip ((?:[^\n]*\\\n)*[^\n]*)", block)
+    assert ranges, "nothing tells a direct caller from Cloudflare"
+    nets = [ipaddress.ip_network(r) for r in ranges.group(1).replace("\\", " ").split()]
+    assert any(ipaddress.ip_address("104.16.0.1") in n for n in nets if n.version == 4)
+    assert not any(n.is_private or n.prefixlen < 12 for n in nets)
+    assert "request_header @direct CF-Connecting-IP {remote_host}" in block

@@ -39,6 +39,7 @@ bump may break things.
 - `check-cloud-init.sh` fails on a registry's 401 or 403 for a pinned image, reads `$VAR` as well as `${VAR}`, and
   finds a committed `.env` in any directory.
 - `make tape` stops when it can't list the source bucket, instead of building a tape without blobs.
+- A caller that reaches the demo's origin directly can no longer pick its own rate-limit key for the CSP report sink.
 - The project page's CSP lets Cloudflare Web Analytics send its data.
 - The demo forge lists `$DOMAIN` in `ARGUS_FORGE_TRUSTED_HOSTS`, so a same-origin
   `POST /config` from the studio frontend is not refused as cross-site.
