@@ -63,15 +63,6 @@ variable "curator_scan_root" {
   default     = "/srv/argus/samples"
 }
 
-variable "curator_export_root" {
-  description = <<-EOT
-    Root that curator /export destinations resolve under. Left empty on the
-    public host so /export refuses outright (read-only demo).
-  EOT
-  type        = string
-  default     = ""
-}
-
 # --- full-suite tiers (#7) ---------------------------------------------------
 # In-container paths for the three read-only/replay services, bind-mounted from
 # /srv/argus/<tier> on the host, which the tape seeds (#9). All three are

@@ -55,7 +55,7 @@ Where each value comes from:
 | Key | Consumer | Source | Default | Sensitive |
 |---|---|---|---|---|
 | `ARGUS_CURATOR_SCAN_ROOT` | curator | `curator_scan_root` | the `samples` seed directory | no |
-| `ARGUS_CURATOR_EXPORT_ROOT` | curator | `curator_export_root` | `""` → `/export` refused | no |
+| `ARGUS_CURATOR_EXPORT_ROOT` | curator | code | empty → `/export` refused | no |
 | `ARGUS_LENS_URL` | curator | code | `http://lens:8100` | no |
 | `ARGUS_BACKEND` | lens | code | `replay` | no |
 | `CORTEX_PG_URL` | lens | derived (embeds `lens_replay_db`'s password) | — | **yes** |

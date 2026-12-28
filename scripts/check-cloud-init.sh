@@ -58,7 +58,6 @@ output "demo" {
   value = templatefile("$repo/modules/demo/cloud-init.yaml.tftpl", {
     domain                = "argus.example.test"
     curator_scan_root     = "/srv/argus/samples"
-    curator_export_root   = ""
     tape_dump_url         = "https://example.test/tape.tar.zst"
     quarry_home           = "/srv/argus/quarry"
     forge_export_root     = "/srv/argus/exports"
