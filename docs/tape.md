@@ -16,7 +16,7 @@ that reads core's stores.
    the `R2_*` env is set (and prints a presigned URL for each archive); otherwise
    it stops at the local archives and tells you the manual step.
 4. Set `tape_dump_url` and `demo_tape_dump_url` to those presigned URLs. `plan`
-   warns when only the first is set, and refuses the same object for both. Core restores on first boot via
+   warns when only the first is set, and refuses the same object for both, or core's `tape.tar.zst` as the demo's. Core restores on first boot via
    `restore-tape.sh` (in [stack/core/](../stack/core/restore-tape.sh)),
    guarded by `/opt/argus/data/.tape-restored` so a re-run never clobbers live data.
 

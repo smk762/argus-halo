@@ -165,6 +165,13 @@ variable "demo_tape_dump_url" {
     condition     = var.demo_tape_dump_url == "" || split("?", var.demo_tape_dump_url)[0] != split("?", var.tape_dump_url)[0]
     error_message = "demo_tape_dump_url must not point at the same object as tape_dump_url: the demo host is public, and that archive holds every store."
   }
+
+  validation {
+    # The check above misses the two URLs pasted into each other's variable, and
+    # core's URL set here alone. `make tape` always uploads core's under this name.
+    condition     = !endswith(split("?", var.demo_tape_dump_url)[0], "/tape.tar.zst")
+    error_message = "demo_tape_dump_url points at tape.tar.zst, which is core's tape: the demo host is public, and that archive holds every store. Use the demo-tape.tar.zst URL that make tape prints."
+  }
 }
 
 variable "stack_repo" {

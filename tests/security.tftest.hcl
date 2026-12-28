@@ -215,3 +215,20 @@ run "the_demo_host_may_not_be_given_cores_tape" {
   }
   expect_failures = [var.demo_tape_dump_url]
 }
+
+run "swapped_tape_urls_are_refused" {
+  command = plan
+  variables {
+    tape_dump_url      = "https://example.com/demo-tape.tar.zst?X-Amz-Signature=0"
+    demo_tape_dump_url = "https://example.com/tape.tar.zst?X-Amz-Signature=1"
+  }
+  expect_failures = [var.demo_tape_dump_url]
+}
+
+run "cores_tape_alone_is_refused_for_the_demo_host" {
+  command = plan
+  variables {
+    demo_tape_dump_url = "https://example.com/tape.tar.zst?X-Amz-Signature=1"
+  }
+  expect_failures = [var.demo_tape_dump_url]
+}
