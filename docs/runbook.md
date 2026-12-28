@@ -235,8 +235,11 @@ Expect the `node` (core + demo), `postgres`, `qdrant`, and `minio` jobs all `up`
 
 **CSP reports.** Browsers send CSP and Trusted Types violation reports to
 `/api/csp-reports/` once the studio pin reads `ARGUS_CSP_REPORT_URL`
-(argus-studio#224). The sink keeps per-day counts for 90 days and nothing that
-identifies a visitor. Its read side is a command on the host, never a route:
+(argus-studio#224). The sink keeps per-day counts for 90 days. It stores no
+address, full user agent, query string or fragment. It does store page paths and
+up to 80 characters of the script or markup that broke the rule, so treat its
+output as possibly holding something a visitor typed. Its read side is a command
+on the host, never a route:
 
 ```bash
 ssh root@$(terraform output -raw demo_ipv4) \
