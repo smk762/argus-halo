@@ -20,6 +20,13 @@ set -a
 . /opt/argus/deploy.env
 set +a
 
+# One restore or converge at a time: they share the scratch names below.
+# argus-update already holds this lock on fd 9 when it runs us, and we inherit
+# that descriptor, so flock returns at once; a run by hand opens its own.
+LOCK=/opt/argus/.argus-update.lock
+[ /proc/self/fd/9 -ef "$LOCK" ] || exec 9>"$LOCK"
+flock -n 9 || { echo "waiting for another argus-update or restore to finish"; flock 9; }
+
 MARKER=/opt/argus/data/.tape-restored
 
 # deploy.env carries the URL the host was born with -- useless once an R2
