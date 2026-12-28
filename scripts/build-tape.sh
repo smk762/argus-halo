@@ -238,9 +238,11 @@ done <<< "$collections"
 # invoking user (with a writable config dir) so the mirrored files -- and thus the
 # temp dir -- are owned by us and cleanable, not left root-owned by the container.
 say "mirror blobs  <-  $SRC_S3_ENDPOINT/$SRC_S3_BUCKET"
+export SRC_S3_ENDPOINT SRC_S3_ACCESS_KEY SRC_S3_SECRET_KEY SRC_S3_BUCKET
 docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/.mc \
   -e SRC_S3_ENDPOINT -e SRC_S3_ACCESS_KEY -e SRC_S3_SECRET_KEY -e SRC_S3_BUCKET \
   -v "$work/blobs:/blobs" --entrypoint sh "$MC_IMAGE" -ec '
+    [ -n "${SRC_S3_BUCKET:-}" ] || { echo "SRC_S3_BUCKET is empty -- refusing to mirror all buckets" >&2; exit 1; }
     mc alias set src "$SRC_S3_ENDPOINT" "$SRC_S3_ACCESS_KEY" "$SRC_S3_SECRET_KEY" >/dev/null
     # Prove the endpoint is reachable with these creds before concluding "no
     # blobs": a failed bucket LIST is a connection/auth error and must abort, not
@@ -415,10 +417,12 @@ fi
 R2_URL_EXPIRY="${R2_URL_EXPIRY:-168h}"
 say "upload  ->  $R2_ENDPOINT/$R2_BUCKET/{tape,demo-tape}.tar.zst"
 abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; }
+export R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_URL_EXPIRY
 docker run --rm \
   -e R2_ENDPOINT -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY -e R2_BUCKET -e R2_URL_EXPIRY \
   -v "$(abspath "$OUT"):/tape.tar.zst:ro" -v "$(abspath "$DEMO_OUT"):/demo-tape.tar.zst:ro" \
   --entrypoint sh "$MC_IMAGE" -ec '
+    [ -n "${R2_BUCKET:-}" ] || { echo "R2_BUCKET is empty -- refusing to upload without a bucket" >&2; exit 1; }
     mc alias set r2 "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
     mc mb --ignore-existing "r2/$R2_BUCKET" >/dev/null
     publish() {  # publish <archive> <workspace variable>
