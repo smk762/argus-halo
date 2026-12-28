@@ -58,7 +58,6 @@ output "demo" {
   value = templatefile("$repo/modules/demo/cloud-init.yaml.tftpl", {
     domain                = "argus.example.test"
     curator_scan_root     = "/srv/argus/samples"
-    curator_export_root   = ""
     tape_dump_url         = "https://example.test/tape.tar.zst"
     quarry_home           = "/srv/argus/quarry"
     forge_export_root     = "/srv/argus/exports"
@@ -411,7 +410,7 @@ if floating:
 
 # GPU variants never belong on this host: -train arms live LoRA training (#33),
 # -score and -gpu carry torch (#10).
-gpu = [s["image"] for s in tiers["demo"].values() if re.search(r"-(train|score|gpu)$", s["image"])]
+gpu = [s["image"] for s in tiers["demo"].values() if re.search(r"-(train|score|gpu)(@sha256:|$)", s["image"])]
 if gpu:
     sys.exit(f"error: GPU image variants on the public demo: {gpu}")
 
@@ -551,20 +550,19 @@ PY
 # Prints "name\ntag". A tag's colon sits in the last path segment (`name:tag`).
 # A colon before that is a registry port (`registry.example:5000/app`); splitting
 # on the last colon anywhere treats the port as the tag and queries the wrong repo.
-# A digest pin (`name@sha256:hex`) uses the digest as the tag.
+# A digest pin (`name@sha256:hex`, or `name:tag@sha256:hex`) uses the digest as
+# the tag; a tag beside a digest is only a label, and not part of the name.
 image_ref() {
   local image="$1" name tag last
+  name="${image%@sha256:*}"
+  tag="latest"
+  last="${name##*/}"
+  if [[ "$last" == *:* ]]; then
+    tag="${last##*:}"
+    name="${name%:*}"
+  fi
   if [[ "$image" == *@sha256:* ]]; then
-    name="${image%@sha256:*}"
     tag="sha256:${image##*@sha256:}"
-  else
-    name="$image"
-    tag="latest"
-    last="${image##*/}"
-    if [[ "$last" == *:* ]]; then
-      tag="${last##*:}"
-      name="${image%:*}"
-    fi
   fi
   printf '%s\n%s\n' "$name" "$tag"
 }

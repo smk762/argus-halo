@@ -25,3 +25,11 @@ def test_a_registry_port_without_a_tag_is_not_the_tag():
     assert split("prom/node-exporter:v1.13.1") == ("prom/node-exporter", "v1.13.1")
     assert split("nginx") == ("nginx", "latest")
     assert split("ghcr.io/a/b@sha256:abc") == ("ghcr.io/a/b", "sha256:abc")
+
+
+def test_a_tag_beside_a_digest_is_not_part_of_the_name():
+    # Compose accepts name:tag@sha256:hex, and so does the exact-pin check.
+    assert split("ghcr.io/a/b:1.2@sha256:abc") == ("ghcr.io/a/b", "sha256:abc")
+    assert split("caddy:2.11.9@sha256:abc") == ("caddy", "sha256:abc")
+    assert split("registry.example:5000/app:1.2@sha256:abc") == ("registry.example:5000/app", "sha256:abc")
+    assert split("registry.example:5000/app@sha256:abc") == ("registry.example:5000/app", "sha256:abc")

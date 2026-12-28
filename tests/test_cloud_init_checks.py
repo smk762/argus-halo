@@ -153,6 +153,14 @@ def test_the_shipped_posture_passes(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize("suffix", ["", "@sha256:" + "0" * 64])
+def test_a_gpu_image_is_refused_with_or_without_a_digest(tmp_path, suffix):
+    image = next(ln.split("image: ")[1] for ln in (ROOT / "stack/demo/compose.yaml").read_text().splitlines()
+                 if "image: ghcr.io/smk762/argus-forge:" in ln)
+    result = posture(tmp_path, f"image: {image}\n", f"image: {image}-train{suffix}\n")
+    assert result.returncode != 0 and "GPU image variants" in result.stderr
+
+
 @pytest.mark.parametrize(("svc", "line"), [
     ("lens", "ARGUS_LENS_READ_ONLY=1"),
     ("lens", "ARGUS_LENS_URL_FETCH=off"),

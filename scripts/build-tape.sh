@@ -225,10 +225,18 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/
       echo "cannot reach source S3 at $SRC_S3_ENDPOINT -- bad endpoint or credentials" >&2
       exit 1
     fi
-    if mc ls "src/$SRC_S3_BUCKET" >/dev/null 2>&1; then
+    # Only a bucket that does not exist means "no blobs". Any other failure
+    # (access denied on the bucket, a dropped connection) aborts too.
+    if err="$(mc ls "src/$SRC_S3_BUCKET" 2>&1 >/dev/null)"; then
       mc mirror --overwrite "src/$SRC_S3_BUCKET" /blobs
     else
-      echo "bucket $SRC_S3_BUCKET not found on source -- tape will carry no blobs" >&2
+      case "$err" in
+        *"does not exist"*)
+          echo "bucket $SRC_S3_BUCKET not found on source -- tape will carry no blobs" >&2 ;;
+        *)
+          echo "cannot list bucket $SRC_S3_BUCKET on source: $err" >&2
+          exit 1 ;;
+      esac
     fi
   '
 blob_count="$(find "$work/blobs" -type f | wc -l | tr -d ' ')"

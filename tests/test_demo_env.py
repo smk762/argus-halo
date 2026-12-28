@@ -24,6 +24,12 @@ def test_the_only_store_credential_on_the_demo_host_is_the_read_only_caption_rol
     assert dsn.startswith("postgresql://lens_replay:${var.lens_replay_db_password}@")
 
 
+def test_curators_export_root_is_empty_and_not_configurable():
+    # curator refuses /export while this is empty, so no input may fill it in on the public host.
+    template = (ROOT / "modules/demo/cloud-init.yaml.tftpl").read_text()
+    assert re.findall(r"^\s*ARGUS_CURATOR_EXPORT_ROOT=(.*)$", template, re.M) == [""]
+
+
 def test_lens_replays_and_calls_no_hosted_model():
     template = (ROOT / "modules/demo/cloud-init.yaml.tftpl").read_text()
     assert re.findall(r"^\s*ARGUS_BACKEND=(.*)$", template, re.M) == ["replay"]

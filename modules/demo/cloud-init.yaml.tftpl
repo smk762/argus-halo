@@ -27,7 +27,7 @@ write_files:
       # containment (argus-curator >=0.2.0, argus-halo#1). The export root is
       # deliberately left unset so /export refuses on this public host.
       ARGUS_CURATOR_SCAN_ROOT=${curator_scan_root}
-      ARGUS_CURATOR_EXPORT_ROOT=${curator_export_root}
+      ARGUS_CURATOR_EXPORT_ROOT=
       # curate -> caption handoff target (compose DNS, server-to-server).
       ARGUS_LENS_URL=http://lens:8100
 
