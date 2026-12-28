@@ -59,3 +59,9 @@ def test_pages_checks_out_the_commit_it_was_triggered_for():
     checkouts = [s for job in doc["jobs"].values() for s in job["steps"]
                  if str(s.get("uses", "")).startswith("actions/checkout@")]
     assert checkouts and all("ref" not in (s.get("with") or {}) for s in checkouts)
+
+
+def test_a_skipped_plan_emits_a_warning_annotation():
+    steps = load("terraform.yml")["jobs"]["plan"]["steps"]
+    guard = next(s for s in steps if s.get("id") == "guard")
+    assert "::warning" in guard["run"]
