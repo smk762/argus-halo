@@ -40,3 +40,30 @@ def test_a_pg_dump_newer_than_cores_postgres_stops_the_build(tmp_path, ahead, ok
                  pg_dump=f"echo 'pg_dump (PostgreSQL) {core_major() + ahead}.4 (Debian 1)'")
     assert (result.returncode == 0) is ok, result.stderr
     assert ok or "Postgres" in result.stderr
+
+
+JQ = """exec python3 -c 'import json, sys
+r = json.load(sys.stdin)["result"]
+print(*([c["name"] for c in r["collections"]] if "collections" in sys.argv[1] else [r["name"]]), sep="\\n")' "$2"
+"""  # the two queries the loop makes; jq itself may not be installed
+
+
+def snapshots(tmp_path, name, download="exit 0"):
+    (tmp_path / "qdrant").mkdir()
+    curl = f"""echo "$*" >> "$LOG"
+case "$*" in
+  *"-X POST"*) echo '{{"result":{{"name":"s1"}}}}' ;;
+  *"-X DELETE"*) ;;
+  *" -o "*) {download} ;;
+  *) echo '{{"result":{{"collections":[{{"name":"{name}"}}]}}}}' ;;
+esac
+"""
+    result = run(tmp_path, part('collections="$(curl', "# --- 3. blobs"), curl=curl, jq=JQ)
+    return result, (tmp_path / "log").read_text()
+
+
+@pytest.mark.parametrize("download, ok", [("exit 0", True), ("exit 18", False)])
+def test_the_source_snapshot_is_deleted_even_when_its_download_fails(tmp_path, download, ok):
+    result, log = snapshots(tmp_path, "captions", download)
+    assert (result.returncode == 0) is ok, result.stderr
+    assert "-X DELETE http://q/collections/captions/snapshots/s1" in log

@@ -217,8 +217,12 @@ while IFS= read -r c; do
   [ -n "$c" ] || continue
   snap="$(curl -fsS -X POST "$SRC_QDRANT_URL/collections/$c/snapshots" | jq -r '.result.name')"
   [ -n "$snap" ] && [ "$snap" != "null" ] || die "Qdrant returned no snapshot name for '$c'"
-  curl -fsS "$SRC_QDRANT_URL/collections/$c/snapshots/$snap" -o "$work/qdrant/$c.snapshot"
-  curl -fsS -X DELETE "$SRC_QDRANT_URL/collections/$c/snapshots/$snap" >/dev/null || true
+  # Delete the server-side copy whether or not the download worked.
+  got=0
+  curl -fsS "$SRC_QDRANT_URL/collections/$c/snapshots/$snap" -o "$work/qdrant/$c.snapshot" || got=$?
+  curl -fsS -X DELETE "$SRC_QDRANT_URL/collections/$c/snapshots/$snap" >/dev/null \
+    || warn "could not delete snapshot $snap of '$c' on $SRC_QDRANT_URL"
+  [ "$got" -eq 0 ] || die "could not download the snapshot of '$c' (curl exit $got)"
   say "  captured $c"
   qdrant_count=$((qdrant_count + 1))
 done <<< "$collections"
