@@ -134,7 +134,7 @@ services:
     # self-contained and world-readable: build-tape.sh checkpoints the WAL and
     # restore-seed.sh grants a+rX, since the image does not run as root. The
     # ~45 GB archive metadata behind the Sources view is not mounted.
-    image: ghcr.io/smk762/argus-quarry:0.7.0
+    image: ghcr.io/smk762/argus-quarry:0.7.1
     restart: unless-stopped
     environment:
       # quarry reads the ARGUS_QUARRY_* names from 0.7.0. Rolling this pin back

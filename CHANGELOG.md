@@ -11,7 +11,7 @@ bump may break things.
   reads. Rotating the Postgres or MinIO password now rebuilds core alone, unless the same apply picks up a new
   `tape_dump_url`, which both hosts carry. The key set is part of `user_data`, so the next apply **replaces the demo
   host**.
-- Pins: quarry 0.5.0 to 0.7.0, proof 0.9.0 to 0.11.0, curator 0.28.0 to 0.29.1, lens 0.20.0 to
+- Pins: quarry 0.5.0 to 0.7.1, proof 0.9.0 to 0.11.0, curator 0.28.0 to 0.29.1, lens 0.20.0 to
   0.20.1, studio 0.7.1 to 0.8.0, atlas 0.7.0 to 0.7.1. Data recorded with the
   old versions still loads.
 - quarry and proof now require a service token for writes, and the demo gives them none: quarry's archive fetch answers
