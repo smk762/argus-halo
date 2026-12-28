@@ -215,6 +215,11 @@ qdrant_count=0
 # must not be word-split or globbed into a bad request (`for c in $collections`).
 while IFS= read -r c; do
   [ -n "$c" ] || continue
+  # The name goes into URLs here and into a file name that core's restore turns
+  # back into a URL, so refuse one that would mean something else in either.
+  case "$c" in
+    *[!A-Za-z0-9._-]*) die "Qdrant collection '$c' has a character the tape cannot carry; use letters, digits, '.', '_' and '-'" ;;
+  esac
   snap="$(curl -fsS -X POST "$SRC_QDRANT_URL/collections/$c/snapshots" | jq -r '.result.name')"
   [ -n "$snap" ] && [ "$snap" != "null" ] || die "Qdrant returned no snapshot name for '$c'"
   # Delete the server-side copy whether or not the download worked.

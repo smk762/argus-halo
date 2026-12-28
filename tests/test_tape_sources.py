@@ -67,3 +67,10 @@ def test_the_source_snapshot_is_deleted_even_when_its_download_fails(tmp_path, d
     result, log = snapshots(tmp_path, "captions", download)
     assert (result.returncode == 0) is ok, result.stderr
     assert "-X DELETE http://q/collections/captions/snapshots/s1" in log
+
+
+@pytest.mark.parametrize("name", ["a b", "a#b", "a?b", "a%2Fb", "a/b"])
+def test_a_collection_name_the_restore_cannot_address_is_refused(tmp_path, name):
+    result, log = snapshots(tmp_path, name)
+    assert result.returncode != 0 and name in result.stderr
+    assert "POST" not in log
