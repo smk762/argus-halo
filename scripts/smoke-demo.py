@@ -330,7 +330,12 @@ def run(cmd, timeout, **kw):
     except subprocess.TimeoutExpired:
         if kw.get("check"):
             raise
-        return subprocess.CompletedProcess(cmd, 124, stdout="", stderr=f"timed out after {timeout} s")
+        text_mode = kw.get("text") or kw.get("universal_newlines") or kw.get("encoding") or kw.get("errors")
+        if text_mode:
+            stdout_val, stderr_val = "", f"timed out after {timeout} s"
+        else:
+            stdout_val, stderr_val = b"", f"timed out after {timeout} s".encode()
+        return subprocess.CompletedProcess(cmd, 124, stdout=stdout_val, stderr=stderr_val)
 
 
 def png(shade):
