@@ -262,3 +262,37 @@ def test_fetch_reports_a_closed_port_as_zero(smoke, server):
         free = s.getsockname()[1]
     assert free != port
     assert smoke.fetch(f"http://127.0.0.1:{free}/", "GET", {}, None)[0] == 0
+
+
+def test_run_timeout_returns_bytes_when_no_text_mode(smoke):
+    """Timeout fallback must return bytes stdout/stderr when text mode is not enabled."""
+    orig_run = smoke.subprocess.run
+    def raise_timeout(cmd, timeout=None, **kw):
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    smoke.subprocess.run = raise_timeout
+    try:
+        result = smoke.run(["sleep", "999"], timeout=0.001, capture_output=True)
+        assert result.returncode == 124
+        assert isinstance(result.stdout, bytes), f"expected bytes, got {type(result.stdout)}"
+        assert isinstance(result.stderr, bytes), f"expected bytes, got {type(result.stderr)}"
+        assert result.stdout == b""
+        assert result.stderr == b"timed out after 0.001 s"
+    finally:
+        smoke.subprocess.run = orig_run
+
+
+def test_run_timeout_returns_str_when_text_mode(smoke):
+    """Timeout fallback must return str stdout/stderr when text mode is enabled."""
+    orig_run = smoke.subprocess.run
+    def raise_timeout(cmd, timeout=None, **kw):
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    smoke.subprocess.run = raise_timeout
+    try:
+        result = smoke.run(["sleep", "999"], timeout=0.001, capture_output=True, text=True)
+        assert result.returncode == 124
+        assert isinstance(result.stdout, str)
+        assert isinstance(result.stderr, str)
+        assert result.stdout == ""
+        assert result.stderr == "timed out after 0.001 s"
+    finally:
+        smoke.subprocess.run = orig_run
