@@ -209,6 +209,18 @@ QDRANT = '{"version":"1.18.0"}'
 
 
 @pytest.mark.parametrize("script", SCRIPTS)
+def test_the_tape_url_is_not_on_curls_command_line(host, script):
+    # The presigned URL is a bearer credential, and any local user can read argv in /proc.
+    host.pack({"MANIFEST": "qdrant_version=1.18.3\n", "lineage.sql": "", "blobs/x": "", "demo/samples/a.jpg": "a"})
+    url = "http://tape/x?X-Amz-Signature=5ecret&X-Amz-Expires=604800"
+    result = host.run(script, FAKE_QDRANT=QDRANT, TAPE_DUMP_URL=url)
+    assert result.returncode == 0, result.stderr
+    log = host.log.read_text().splitlines()
+    assert f"curl {url}" in log  # it did fetch that URL
+    assert not any("5ecret" in line for line in log if line.startswith("curl-argv"))
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
 def test_a_restore_by_hand_waits_for_a_running_argus_update(host, script):
     host.pack({"MANIFEST": "qdrant_version=1.18.3\n", "lineage.sql": "", "blobs/x": "", "demo/samples/a.jpg": "a"})
     argv, env = host.command(script, FAKE_QDRANT=QDRANT)

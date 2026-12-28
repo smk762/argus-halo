@@ -55,8 +55,11 @@ cd /srv/argus
 # presign so the message names the actual fix. See docs/runbook.md.
 rm -f tape.tar.zst
 curl_rc=0
-http_code="$(curl -sSL --retry 3 --retry-all-errors --retry-delay 5 \
-  --remove-on-error -o tape.tar.zst -w '%{http_code}' "$TAPE_URL")" || curl_rc=$?
+# The URL goes in on stdin: it is a bearer credential, and curl's argv is
+# readable in /proc.
+http_code="$(printf 'url = "%s"\n' "$TAPE_URL" \
+  | curl -sSL --retry 3 --retry-all-errors --retry-delay 5 \
+    --remove-on-error -o tape.tar.zst -w '%{http_code}' -K -)" || curl_rc=$?
 if [ "$curl_rc" -ne 0 ]; then
   rm -f tape.tar.zst
   echo "could not fetch the tape: curl exited $curl_rc -- transport (DNS/TLS/dropped)," >&2
