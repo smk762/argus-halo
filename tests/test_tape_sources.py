@@ -74,3 +74,21 @@ def test_a_collection_name_the_restore_cannot_address_is_refused(tmp_path, name)
     result, log = snapshots(tmp_path, name)
     assert result.returncode != 0 and name in result.stderr
     assert "POST" not in log
+
+
+def test_a_seed_link_out_of_its_directory_is_left_out_of_the_tape(tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("private")
+    src = tmp_path / "src"
+    (src / "sub").mkdir(parents=True)
+    (src / "a.png").write_text("image")
+    (src / "sub/inside").symlink_to("../a.png")
+    (src / "absolute").symlink_to(secret)
+    (src / "sub/climbs").symlink_to("../../secret")
+    body = part("demo_files=0", "capture_tree samples ") + f'capture_tree samples "{src}" samples\n'
+    result = run(tmp_path, body)
+    assert result.returncode == 0, result.stderr
+    dest = tmp_path / "demo/samples"
+    assert sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if not p.is_dir()) == ["a.png", "sub/inside"]
+    assert "absolute" in result.stderr and "sub/climbs" in result.stderr
+    assert (src / "absolute").is_symlink() and secret.read_text() == "private"

@@ -28,6 +28,8 @@ bump may break things.
   read. The `.env` keys are unchanged, so this does not replace the host. Rolling back lens before 0.20.0, atlas or
   quarry before 0.7.0, or curator before 0.29.0 needs the old names again.
 - `build-tape.sh` takes the quarry pool from `ARGUS_QUARRY_HOME` too; `QUARRY_HOME` still works.
+- `make tape` stops when `pg_dump` is newer than core's Postgres or a Qdrant collection name can't be restored, leaves
+  out seed links that point outside their directory, and deletes its Qdrant snapshot after a failed download too.
 
 ### Fixed
 
