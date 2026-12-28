@@ -36,6 +36,8 @@ bump may break things.
   It also refuses an empty Postgres, MinIO or Grafana password.
 - The CSP report sink keeps no userinfo from a URL it can't parse, brackets IPv6 hosts, accepts a report whose line
   number is `Infinity`, and no longer lets filtered reports use up the sample slots of real ones.
+- Core's `apply.sh` loads a changed Grafana provisioning file, and refuses a scrape config prometheus rejects before
+  it replaces the live one.
 - `check-cloud-init.sh` fails on a registry's 401 or 403 for a pinned image, reads `$VAR` as well as `${VAR}`, and
   finds a committed `.env` in any directory.
 - `make tape` stops when it can't list the source bucket, instead of building a tape without blobs.

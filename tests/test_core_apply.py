@@ -93,6 +93,14 @@ def test_a_config_prometheus_rejects_never_replaces_the_live_one(host):
     assert list(host.opt.glob("prometheus.yml.*")) == []
 
 
+def test_grafana_is_recreated_so_it_reads_the_fetched_provisioning(host):
+    # Its bind mount follows the directory argus-update moved to stack.old, and `up` alone leaves it running.
+    (host.opt / "deploy.env").write_text(READY)
+    assert apply(host).returncode == 0
+    before_up = host.log.read_text().split(" up -d")[0]
+    assert "docker compose -p argus -f compose.yaml rm -sf grafana" in before_up
+
+
 def test_the_config_check_mounts_the_candidate_over_the_services_own_path(host):
     # `compose run` adds the service's volumes. On a first boot its config does not exist yet, so Docker
     # would create a directory in its place and no later step could write the file.

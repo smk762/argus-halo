@@ -53,6 +53,11 @@ mkdir -p /opt/argus/data/postgres /opt/argus/data/qdrant /opt/argus/data/minio
 # otherwise, and this file used to live in /opt/argus ("argus") but now lives
 # in /opt/argus/stack -- an unpinned name would orphan every container and
 # named volume (grafana_data!) on the first in-place update.
+#
+# Grafana goes first, so `up` creates it afresh. Its provisioning mount points at
+# the directory argus-update has just swapped out, and `up` sees no change to act
+# on, so an edit there would never load. Its data is in the grafana_data volume.
+docker compose -p argus -f compose.yaml rm -sf grafana
 docker compose -p argus -f compose.yaml up -d --remove-orphans
 
 # prometheus.yml was re-rendered above through the same inode the container
