@@ -36,10 +36,7 @@ jobs:
       - name: test
         run: terraform test
 
-      - name: plan guard
-        run: ./tests/check_plan_test.sh
-
-      # The smoke script's own teardown and failure handling, with docker faked.
+      # Unit tests (including the plan guard shell suite via test_check_plan.py).
       - name: smoke script unit tests
         run: |
           python3 -m pip install --quiet pytest -r scripts/requirements.txt
