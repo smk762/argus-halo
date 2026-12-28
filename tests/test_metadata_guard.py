@@ -1,0 +1,56 @@
+"""stack/<tier>/metadata-guard.sh: containers must not reach the metadata service, which serves user_data."""
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+STACK = Path(__file__).resolve().parent.parent / "stack"
+TIERS = ("core", "demo")
+
+IPTABLES = """#!/usr/bin/env bash
+echo "iptables $*" >> "$FAKE_LOG"
+case " $* " in *" -C "*) [ "$RULE_EXISTS" = 1 ] ;; esac
+"""
+
+
+def install(tmp_path):
+    """Run the guard with /etc/systemd/system moved under tmp_path; return the unit it wrote and the calls it made."""
+    log = tmp_path / "calls.log"
+    log.touch()
+    for name, body in (("systemctl", '#!/usr/bin/env bash\necho "systemctl $*" >> "$FAKE_LOG"\n'), ("iptables", IPTABLES)):
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    text = (STACK / "core/metadata-guard.sh").read_text().replace("/etc/systemd/system", str(tmp_path))
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "FAKE_LOG": str(log)}
+    subprocess.run(["bash", "-c", text], env=env, check=True, capture_output=True, text=True, timeout=30)
+    return (tmp_path / "argus-metadata-guard.service").read_text(), log, env
+
+
+def test_both_tiers_ship_the_same_guard():
+    assert (STACK / "core/metadata-guard.sh").read_bytes() == (STACK / "demo/metadata-guard.sh").read_bytes()
+
+
+@pytest.mark.parametrize("tier", TIERS)
+def test_the_guard_runs_before_any_container_starts(tier):
+    code = [ln.strip() for ln in (STACK / tier / "apply.sh").read_text().splitlines()]
+    up = next(i for i, ln in enumerate(code) if ln.startswith("docker compose") and " up " in ln)
+    assert code.index("./metadata-guard.sh") < up
+
+
+def test_the_unit_runs_before_docker_on_every_boot(tmp_path):
+    unit, log, _ = install(tmp_path)
+    assert "Before=docker.service" in unit and "WantedBy=multi-user.target" in unit
+    calls = log.read_text()
+    assert "systemctl enable argus-metadata-guard.service" in calls
+    assert "systemctl restart argus-metadata-guard.service" in calls
+
+
+@pytest.mark.parametrize(("exists", "added"), [("0", 1), ("1", 0)])
+def test_the_rule_drops_the_metadata_address_and_is_added_once(tmp_path, exists, added):
+    unit, log, env = install(tmp_path)
+    [command] = re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", unit, re.M)
+    subprocess.run(["sh", "-c", command], env={**env, "RULE_EXISTS": exists}, check=True, timeout=30)
+    rule = "-t raw -I PREROUTING -d 169.254.169.254 -j DROP"
+    assert sum(rule in ln for ln in log.read_text().splitlines()) == added

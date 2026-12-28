@@ -25,6 +25,7 @@ def host(tmp_path):
 def apply(host):
     # The tape restore has its own tests; stub it so only apply.sh runs.
     text = (CORE / "apply.sh").read_text().replace("./restore-tape.sh", "true")
+    text = text.replace("./metadata-guard.sh", "true")  # it writes a systemd unit; tests/test_metadata_guard.py
     text = text.replace("./lens-replay-role.sh", "/opt/argus/stack/lens-replay-role.sh")
     text = text.replace("/opt/argus", str(host.opt))
     env = {"PATH": f"{host.bin}:{os.environ['PATH']}", "FAKE_LOG": str(host.log)}

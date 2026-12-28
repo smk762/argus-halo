@@ -31,6 +31,10 @@ cat "$tmp_prom" > /opt/argus/prometheus.yml
 rm -f "$tmp_prom"
 trap - EXIT
 
+# Before any container starts: they must not read this host's secrets from the
+# metadata service.
+./metadata-guard.sh
+
 mkdir -p /opt/argus/data/postgres /opt/argus/data/qdrant /opt/argus/data/minio
 
 # The sourced env above also feeds compose's ${VAR} interpolation (PRIVATE_IP,
