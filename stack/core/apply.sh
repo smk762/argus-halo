@@ -55,3 +55,7 @@ docker compose -p argus -f compose.yaml kill -s SIGHUP prometheus \
 # argus-update loudly and retries on the next run; once restored, the marker
 # makes it a no-op.
 ./restore-tape.sh
+
+# After the restore, so the tables exist. Every run, so a host whose tape was
+# restored before this role existed gets it too.
+./lens-replay-role.sh

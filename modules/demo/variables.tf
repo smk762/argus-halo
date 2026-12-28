@@ -102,27 +102,11 @@ variable "proof_home" {
   default     = "/srv/argus/proof"
 }
 
-# --- lens captioning backend -------------------------------------------------
-# lens 0.5.0 ships the lineage-replay backend (argus-lens#45) but it is not
-# enabled (ARGUS_BACKEND=openai-compat) and there is no GPU here, so captions
-# come from an OpenAI-compatible vision endpoint.
+# --- lens captioning ---------------------------------------------------------
 
-variable "lens_caption_base_url" {
-  description = "OpenAI-compatible endpoint lens captions through. Default: Cerebras."
+variable "lens_replay_pg_url" {
+  description = "DSN lens replays recorded captions from: core's read-only lens_replay role (docs/adr/0013)."
   type        = string
-  default     = "https://api.cerebras.ai/v1"
-}
-
-variable "lens_caption_model" {
-  description = "Vision-capable model id at the endpoint. Cerebras: gemma-4-31b."
-  type        = string
-  default     = "gemma-4-31b"
-}
-
-variable "lens_caption_api_key" {
-  description = "API key for the captioning endpoint (e.g. Cerebras). Set in HCP."
-  type        = string
-  default     = ""
   sensitive   = true
 }
 

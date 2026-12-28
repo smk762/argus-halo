@@ -38,9 +38,9 @@
   # No service's admin surface is public. The namespaces are passthroughs,
   # so anything a service exposes under /admin is reachable the moment the
   # image ships it -- lens already has POST /admin/unload, which the old
-  # per-endpoint routing never reached. It is a no-op on the openai-compat
-  # backend, but it becomes a model-unload lever the moment lens runs a
-  # local model (the replay backend, argus-lens#45). One rule that holds
+  # per-endpoint routing never reached. On the replay backend
+  # it only drops the database connection, but it becomes a model-unload lever
+  # the moment lens runs a local model. One rule that holds
   # for every tier, present and future, beats finding out per release.
   # One wildcard pair does it: the `*` matches a single service segment,
   # so every namespace is covered and a new tier needs no edit here.

@@ -28,7 +28,7 @@ def smoke(monkeypatch, tmp_path):
     monkeypatch.setattr(mod.tempfile, "mkdtemp", lambda **kw: (work.mkdir(), str(work))[1])
 
     def build(w):
-        (w / "smoke.env").write_text("ARGUS_OPENAI_COMPAT_API_KEY=smoke-caption-key\n")
+        (w / "smoke.env").write_text("CORTEX_PG_URL=smokecaptionrole\n")
         (w / "compose.yaml").write_text("services: {}\n")
         return w / "compose.yaml"
 
@@ -37,6 +37,7 @@ def smoke(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "call", lambda *a, **kw: (200, "", {}))
     monkeypatch.setattr(mod, "probe", lambda: None)
     monkeypatch.setattr(mod, "csp_sink", lambda compose: None)
+    monkeypatch.setattr(mod, "replay", lambda compose: None)
     monkeypatch.setattr(mod.time, "sleep", lambda s: None)
     mod.calls = []
     mod.work = work

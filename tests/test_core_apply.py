@@ -25,6 +25,7 @@ def host(tmp_path):
 def apply(host):
     # The tape restore has its own tests; stub it so only apply.sh runs.
     text = (CORE / "apply.sh").read_text().replace("./restore-tape.sh", "true")
+    text = text.replace("./lens-replay-role.sh", "/opt/argus/stack/lens-replay-role.sh")
     text = text.replace("/opt/argus", str(host.opt))
     env = {"PATH": f"{host.bin}:{os.environ['PATH']}", "FAKE_LOG": str(host.log)}
     return subprocess.run(["bash", "-c", text], env=env, cwd=CORE, capture_output=True, text=True, timeout=30)
@@ -50,7 +51,16 @@ def test_both_scrape_addresses_set_renders_and_starts_the_stack(host):
     result = apply(host)
     assert result.returncode == 0, result.stderr
     assert (host.opt / "prometheus.yml").is_file()
-    assert "docker compose -p argus -f compose.yaml up -d" in host.log.read_text()
+    log = host.log.read_text()
+    assert "docker compose -p argus -f compose.yaml up -d" in log
+    assert "psql -h 127.0.0.1" in log.split("up -d")[1]  # lens's read-only role
+
+
+def test_a_missing_role_password_fails_apply(host):
+    (host.opt / ".env").write_text("PRIVATE_IP=127.0.0.1\nPOSTGRES_PASSWORD=x\n")
+    (host.opt / "deploy.env").write_text("TAPE_DUMP_URL=x\nDEMO_PRIVATE_IP=127.0.0.2\n")
+    result = apply(host)
+    assert result.returncode != 0 and "LENS_REPLAY_DB_PASSWORD" in result.stderr
 
 
 def test_failed_envsubst_leaves_existing_prometheus_config_intact(host):

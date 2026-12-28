@@ -32,7 +32,6 @@ variables.
 | Cloudflare zone ID | dragonhound.dev → Overview → API | `cloudflare_zone_id` |
 | SSH public key | your keypair (`ssh-keygen -t ed25519`) | `ssh_public_key` |
 | Your source IP | `curl -s ifconfig.me` then append `/32` | `admin_ip` |
-| Captioning API key | [Cerebras Cloud](https://cloud.cerebras.ai/) → API keys | `lens_caption_api_key` |
 
 ---
 
@@ -47,14 +46,14 @@ terraform init           # creates/attaches the argus-halo workspace
 ```
 
 Then in the HCP UI, workspace `argus-halo` → **Variables**, add the inputs above
-as **Terraform variables**. Mark `hcloud_token`, `cloudflare_api_token` and
-`lens_caption_api_key` **Sensitive**. Confirm **Settings → General → Execution
+as **Terraform variables**. Mark `hcloud_token` and `cloudflare_api_token`
+**Sensitive**. Confirm **Settings → General → Execution
 Mode = Remote**.
 
-Everything else (`server_type`, `location`, `domain`, `image`, `network_zone`,
-and the `lens_caption_*` endpoint/model) has a working default; override only if
-you need to. `lens_caption_api_key` has no default — without it lens returns
-`401` on every caption (see docs/environment.md).
+Everything else (`server_type`, `location`, `domain`, `image` and `network_zone`)
+has a working default; override only if you need to. The `lens_caption_*`
+variables are gone (ADR 0013): delete them from the workspace, and revoke the
+Cerebras key if nothing else uses it.
 
 **The CI plan's token.** The `plan` job runs a PR's own Terraform and workflow
 code with `TF_API_TOKEN`, and the remote run it starts can read every workspace
@@ -102,9 +101,10 @@ What's left:
       cloud-init or a `random_password` recreates the host(s), and core re-runs
       the restore on first boot against whatever URL is in the workspace. R2
       presigns expire after 7 days.
-- [ ] Workspace variables are set with real values (Execution Mode = Remote),
-      including `lens_caption_api_key` as **Sensitive** (a Cerebras key). Without
-      it lens returns `401` on every caption.
+- [ ] Workspace variables are set with real values (Execution Mode = Remote).
+- [ ] The tape holds a caption for every sample image: `make tape` warns about
+      any that has none. lens replays captions from it and calls no model, so an
+      image without one is a `404`, and so is everything on an unseeded core.
 - [ ] The Cloudflare token carries **Zone Settings:Edit** (SSL mode) and **Zone WAF:Edit**
       (the rate limit) as well as DNS and R2. Without WAF, `plan` only warns
       ("failed to make http request for the dry run … 403") and `apply` fails.
@@ -120,11 +120,9 @@ What's left:
 
 **Public exposure — keep the crowd on `demo` mode.** The compose sets
 `ARGUS_CURATOR_UI_MODE=demo` on the frontend (also studio's default): it serves a
-bundled sample and makes **no** live calls to lens/curator, so the metered
-captioning key is untouched. Only `live` mode drives real scans/captions, which
-(a) meters against the Cerebras key and (b) drives real scans — reserve it for
-your own walkthroughs or a tiny curated set until replay lands
-([argus-lens#45](https://github.com/smk762/argus-lens/issues/45)).
+bundled sample and makes **no** live calls to lens/curator. `live` mode drives
+real scans on this host's CPU, so reserve it for your own walkthroughs or a tiny
+curated set. Captions cost nothing in either mode: lens replays the tape's.
 
 **The UI mode does not control reachability.** Caddy routes `/api/lens/*` and
 `/api/curator/*` to the backends regardless of how studio was built; `demo` mode
@@ -150,12 +148,12 @@ terraform plan          # review: runs remotely in HCP
 terraform apply         # type 'yes' at the prompt
 ```
 
-Expected resource graph on a clean apply (17 resources):
+Expected resource graph on a clean apply (18 resources):
 
 - `hcloud_ssh_key.admin`
 - `hcloud_network.argus` + `hcloud_network_subnet.argus`
-- `random_password.postgres`, `random_password.minio`, `random_password.grafana`,
-  and `random_password.service_token` for `lens`, `curator` and `forge` (three)
+- `random_password.postgres`, `random_password.lens_replay_db`, `random_password.minio`,
+  `random_password.grafana`, and `random_password.service_token` for `lens`, `curator` and `forge` (three)
 - `module.core`: `hcloud_server.core` + `hcloud_firewall.core`
 - `module.demo`: `hcloud_server.demo` + `hcloud_firewall.demo`
 - `cloudflare_dns_record.demo`, `cloudflare_zone_setting.ssl`,
@@ -410,7 +408,7 @@ disposable VMs. Two options:
 ```bash
 # Keep the tape (usual case) -- destroy everything else.
 # -exclude is the inverse of -target, so this needs no list to keep in step with
-# the resource graph; it destroys all 16 other resources.
+# the resource graph; it destroys all 17 other resources.
 terraform destroy -exclude=cloudflare_r2_bucket.tape
 
 # Really delete the bucket -- empty it first (R2, like S3, refuses to delete a
@@ -454,13 +452,14 @@ that still lives there, see §4b). Which hosts:
 | `random_password.postgres` | core only | Postgres and its exporter run on core alone |
 | `random_password.minio` | core only | MinIO runs on core alone |
 | `random_password.grafana` | core only | Grafana runs on core alone |
+| `random_password.lens_replay_db` | core and demo | core creates the role, and the demo's lens logs in as it |
 
 Core re-restores the tape on its way back up — confirm `tape_dump_url` hasn't
 expired first (§5), or you rotate a password and lose the seed data in the same
 apply.
 
-The demo host holds no store credential, so a rotation on its own leaves the
-public site up. **Refreshing `tape_dump_url` does not**: both hosts carry the URL
+The demo host holds only lens's read-only role, so rotating the three above
+leaves the public site up. **Refreshing `tape_dump_url` does not**: both hosts carry the URL
 in `deploy.env`, so an apply that picks up a new one rebuilds demo as well. That
 is a **public outage**: the demo host gets a new IPv4 (the DNS record updates),
 and its `caddy_data` volume goes with it, so Caddy re-issues its certificate on

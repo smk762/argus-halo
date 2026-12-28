@@ -70,9 +70,8 @@ services:
   # --- backends --------------------------------------------------------
   # Reached only through Caddy's /api/<service>/* namespaces; no published
   # ports. Each gets an explicit environment rather than the whole .env, so a
-  # compromised service holds only its own configuration: the metered caption
-  # key reaches lens alone, and no app container holds a store credential
-  # until one actually reads it (#15).
+  # compromised service holds only its own configuration: the one store
+  # credential, a role that can only read captions, reaches lens alone (#15).
   #
   # MOVING A PIN IS A SECURITY CHANGE. Caddy passes each namespace through, so
   # a service's own gating is the public boundary. scripts/smoke-demo.py boots
@@ -85,7 +84,7 @@ services:
   # file is user_data, and changing it replaces the host.
 
   lens:
-    # Captions through an OpenAI-compatible endpoint; there is no GPU here.
+    # Replays the captions the tape recorded; there is no GPU here (docs/adr/0013).
     # The server binds loopback unless told otherwise, hence --host.
     image: ghcr.io/smk762/argus-lens:0.20.1
     restart: unless-stopped
@@ -93,9 +92,8 @@ services:
       # lens reads the ARGUS_LENS_* names from 0.20.0. Rolling this pin back past
       # it needs the old ones (LENS_READ_ONLY, LENS_URL_FETCH, ...) again.
       - ARGUS_LENS_BACKEND=${ARGUS_BACKEND}
-      - ARGUS_LENS_OPENAI_COMPAT_BASE_URL=${ARGUS_OPENAI_COMPAT_BASE_URL}
-      - ARGUS_LENS_OPENAI_COMPAT_MODEL=${ARGUS_OPENAI_COMPAT_MODEL}
-      - ARGUS_LENS_OPENAI_COMPAT_API_KEY=${ARGUS_OPENAI_COMPAT_API_KEY}
+      # The only store credential on this host, and lens alone holds it.
+      - CORTEX_PG_URL=${CORTEX_PG_URL}
       # A caller may not pick a backend that would download weights or run a
       # model on this host's CPU.
       - ARGUS_LENS_ALLOWED_BACKENDS=${ARGUS_BACKEND}

@@ -34,7 +34,8 @@ Each rule names what fails when it is broken. **UNENFORCED** means only this fil
 | Drop the `/admin`, `@offlimits` or `@delete` refusals, or place them after a route | `check`; `smoke` for `/admin` and `@offlimits` |
 | Let the Caddy namespaces, `waf.tf` and the frontend's `ARGUS_*_BROWSER_URL` disagree | `check`; `smoke` reads the rendered page |
 | Match a WAF path case-sensitively, or without its `/*` form | `check` |
-| Give a service the whole `.env`, or anything but lens the caption key | `check`; `smoke` inspects the containers |
+| Give a service the whole `.env`, or anything but lens a store credential | `check`; `smoke` inspects the containers |
+| Let lens's database role write, or read more than `source_asset` and `caption` (ADR 0013) | `smoke` tries each |
 | Give a service token to anything but its service and Caddy, or send it on another service's route (ADR 0011) | `check`; `smoke` inspects the containers |
 | Mount demo data writable | `check` |
 | Route anything but `POST` to the CSP report sink, or let it keep an IP, user agent beyond family + major, query string or fragment (#35) | `check`; `smoke`; `tests/test_csp_sink.py` |

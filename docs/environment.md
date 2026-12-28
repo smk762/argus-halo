@@ -7,11 +7,11 @@ addresses, the tracked stack ref). `stack/<tier>/apply.sh` sources both for
 compose's `${VAR}` interpolation.
 
 Each service then lists the keys it needs in its own `environment:` block. No
-container receives the whole file, so the caption key reaches only lens, and
-Grafana holds no store credential
+container receives the whole file, so on the demo host the one store credential
+reaches only lens, and Grafana holds none
 ([#15](https://github.com/smk762/argus-halo/issues/15)).
 `scripts/check-cloud-init.sh` fails the build if a service goes back to
-`env_file`, or if a second service names the caption key.
+`env_file`, or if a second demo service names a store setting.
 
 To add a key: declare the Terraform variable, thread it into that tier's
 `templatefile(...)`, add it to the template's `.env` block, and list it on the
@@ -43,6 +43,7 @@ Where each value comes from:
 | `MINIO_ROOT_USER` | minio | `minio_access_key` | `argus` | no |
 | `MINIO_ROOT_PASSWORD` | minio | `random_password` | generated | **yes** |
 | `MINIO_PROMETHEUS_AUTH_TYPE` | minio | code | `public` | no |
+| `LENS_REPLAY_DB_PASSWORD` | `lens-replay-role.sh` | `random_password` | generated | **yes** |
 | `DATA_SOURCE_NAME` | postgres-exporter | derived (embeds pw) | — | **yes** |
 | `GF_SERVER_HTTP_PORT` | grafana | `grafana_port` | `3000` | no |
 | `GF_SECURITY_ADMIN_PASSWORD` | grafana | `random_password` | generated | **yes** |
@@ -56,16 +57,14 @@ Where each value comes from:
 | `ARGUS_CURATOR_SCAN_ROOT` | curator | `curator_scan_root` | the `samples` seed directory | no |
 | `ARGUS_CURATOR_EXPORT_ROOT` | curator | `curator_export_root` | `""` → `/export` refused | no |
 | `ARGUS_LENS_URL` | curator | code | `http://lens:8100` | no |
-| `ARGUS_BACKEND` | lens | code | `openai-compat` | no |
-| `ARGUS_OPENAI_COMPAT_BASE_URL` | lens | `lens_caption_base_url` | `https://api.cerebras.ai/v1` | no |
-| `ARGUS_OPENAI_COMPAT_MODEL` | lens | `lens_caption_model` | `gemma-4-31b` | no |
-| `ARGUS_OPENAI_COMPAT_API_KEY` | lens | `lens_caption_api_key` (**HCP**) | `""` → **required to caption** | **yes** |
+| `ARGUS_BACKEND` | lens | code | `replay` | no |
+| `CORTEX_PG_URL` | lens | derived (embeds `lens_replay_db`'s password) | — | **yes** |
 | `ARGUS_LENS_API_TOKEN` | lens, caddy | `random_password` | generated | **yes** |
 | `ARGUS_CURATOR_API_TOKEN` | curator, caddy | `random_password` | generated | **yes** |
 | `ARGUS_FORGE_API_TOKEN` | forge, caddy | `random_password` | generated | **yes** |
 
-These are the names in `.env`. Compose hands lens its four caption settings as
-`ARGUS_LENS_BACKEND` and `ARGUS_LENS_OPENAI_COMPAT_*`, and quarry its pool
+These are the names in `.env`. Compose hands lens its backend as
+`ARGUS_LENS_BACKEND`, and quarry its pool
 (`QUARRY_HOME` in `.env`) as `ARGUS_QUARRY_HOME`: the services renamed their own variables
 (cortex ADR-0010), but renaming a key in `.env` would replace the host.
 
@@ -97,12 +96,11 @@ would if it were not read-only.
 `ARGUS_PLAIN_HTTP_KEY_HOSTS` is not set, because no cortex client here sends a
 token.
 
-No `CORTEX_*` key is rendered: nothing running here reads one, and two of them
-are store credentials. The core stores are provisioned and seeded ahead of lens's
-lineage-replay backend ([argus-lens#45](https://github.com/smk762/argus-lens/issues/45)).
-The change that switches it on adds the keys lens needs, from `modules/core`'s outputs.
-Until then lens captions through an OpenAI-compatible vision endpoint; set
-`lens_caption_api_key` in HCP or captions return `401`.
+lens calls no model. It replays the captions the tape recorded, from core's Postgres
+([ADR 0013](adr/0013-replay-captions-through-a-read-only-role.md)), and answers `404`
+for an image that has none. `CORTEX_PG_URL` is the only store credential on this host:
+a role that can read the `source_asset` and `caption` tables and nothing else. No other
+`CORTEX_*` key is rendered, because nothing here reads one.
 
 Fixed posture (`ARGUS_LENS_READ_ONLY`, `ARGUS_PROOF_READ_ONLY`, `ARGUS_QUARRY_ALLOW_FETCH`
 and the rest) is set on each service in

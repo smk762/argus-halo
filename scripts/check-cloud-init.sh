@@ -63,9 +63,7 @@ output "demo" {
     quarry_home           = "/srv/argus/quarry"
     forge_export_root     = "/srv/argus/exports"
     proof_home            = "/srv/argus/proof"
-    lens_caption_base_url = "https://api.cerebras.ai/v1"
-    lens_caption_model    = "gemma-4-31b"
-    lens_caption_api_key  = "placeholder"
+    lens_replay_pg_url    = "postgresql://lens_replay:placeholder@10.0.1.10:5432/argus?connect_timeout=5"
     lens_api_token        = "placeholder"
     curator_api_token     = "placeholder"
     forge_api_token       = "placeholder"
@@ -77,6 +75,7 @@ output "core" {
   value = templatefile("$repo/modules/core/cloud-init.yaml.tftpl", {
     private_ip             = "10.0.1.10"
     postgres_password      = "placeholder"
+    lens_replay_db_password = "placeholder"
     minio_access_key       = "argus"
     minio_secret_key       = "placeholder"
     tape_dump_url          = "https://example.test/tape.tar.zst"
@@ -442,9 +441,9 @@ for tier, services in tiers.items():
         sys.exit(f"error: stack/{tier} services {leaky} use env_file; list the keys each one needs")
 # By name or by value, so neither a rename nor an alias can hide a holder.
 holders = sorted(n for n, svc in tiers["demo"].items()
-                 if any("OPENAI_COMPAT_API_KEY" in k + v for k, v in env_of(svc).items()))
+                 if any("CORTEX_" in k + v for k, v in env_of(svc).items()))
 if holders != ["lens"]:
-    sys.exit(f"error: only lens may hold the caption key; held by {holders}")
+    sys.exit(f"error: only lens may hold a store credential; held by {holders}")
 
 # Service tokens (docs/adr/0011): each service holds its own and Caddy holds
 # all three, adding the matching one only on that service's route. A token on

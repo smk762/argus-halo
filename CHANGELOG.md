@@ -7,6 +7,11 @@ bump may break things.
 
 ### Changed
 
+- **lens replays the captions the tape recorded, and calls no hosted model** (#117, ADR 0013). An image with no recorded
+  caption is a `404`, uploads included. It reads core's Postgres through a new role that can only read the
+  `source_asset` and `caption` tables. **Upgrading:** delete the `lens_caption_api_key`, `lens_caption_base_url` and
+  `lens_caption_model` workspace variables, and revoke the key if nothing else uses it. Both hosts' `user_data` changes, so the next apply
+  **replaces both hosts**: refresh `tape_dump_url` first. `make tape` now names each sample image that has no caption.
 - The demo host's `.env` no longer carries the reserved `CORTEX_*` keys, two of them store credentials nothing there
   reads. Rotating the Postgres or MinIO password now rebuilds core alone, unless the same apply picks up a new
   `tape_dump_url`, which both hosts carry. The key set is part of `user_data`, so the next apply **replaces the demo

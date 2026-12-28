@@ -143,40 +143,6 @@ variable "tape_dump_url" {
   }
 }
 
-# --- lens captioning ---------------------------------------------------------
-
-variable "lens_caption_api_key" {
-  description = <<-EOT
-    API key for the OpenAI-compatible endpoint lens captions through (default
-    Cerebras). Required for lens to caption; set as a Sensitive workspace
-    variable. Interim until argus-lens#45 (lineage replay) removes the need for
-    a live model. See docs/environment.md.
-  EOT
-  type        = string
-  default     = ""
-  sensitive   = true
-
-  validation {
-    # The value is written single-quoted into /opt/argus/.env, which
-    # stack/demo/apply.sh bash-sources (compose's env_file reads it too) --
-    # catch a key that would break that quoting at plan time, not on the host.
-    condition     = can(regex("^[^'[:space:]]*$", var.lens_caption_api_key))
-    error_message = "lens_caption_api_key must not contain single quotes or whitespace: it is written quoted into /opt/argus/.env, which stack/demo/apply.sh bash-sources."
-  }
-}
-
-variable "lens_caption_base_url" {
-  description = "OpenAI-compatible endpoint lens captions through. Default: Cerebras."
-  type        = string
-  default     = "https://api.cerebras.ai/v1"
-}
-
-variable "lens_caption_model" {
-  description = "Vision-capable model id at lens_caption_base_url. Cerebras: gemma-4-31b."
-  type        = string
-  default     = "gemma-4-31b"
-}
-
 variable "stack_repo" {
   description = "GitHub repo (owner/name) each host fetches its stack/<tier>/ from (#18)."
   type        = string

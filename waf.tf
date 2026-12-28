@@ -1,8 +1,7 @@
 # Edge rate limit for the endpoints worth metering. In `live` mode
-# /api/lens/caption and /api/curator/scan reach lens/curator, and lens captions
-# through a metered upstream (our Cerebras key). A public, keyed endpoint is a
-# quota/cost-drain target, so cap it per client IP at Cloudflare -- abuse is
-# absorbed at the edge before it ever touches the origin or the key. In the
+# /api/lens/caption and /api/curator/scan reach lens/curator: a scan runs on this
+# small host's CPU, and a caption decodes the upload and queries core. So cap them
+# per client IP at Cloudflare -- abuse is absorbed at the edge. In the
 # default `demo` mode these paths are unused, so this is belt-and-suspenders.
 #
 # /api/curator/upload is in scope too: it is the one unauthenticated WRITE curator
@@ -33,7 +32,7 @@
 # there is no upstream cost or write behind it to protect. Atlas is the same
 # shape: POST /api/atlas/bake and /osm are 403, and /controls fails at mkdir
 # on the read-only jobs mount before gdalwarp, so it is not the metered path.
-# The single free-plan rule stays on the caption key and the curator write.
+# The single free-plan rule stays on the caption route and the curator write.
 #
 # Caddy normalises `//`, `/./` and `/../` before routing, so a literal match on
 # /api/lens/caption misses /api/lens//caption. The last clause also meters any
@@ -48,7 +47,7 @@
 resource "cloudflare_ruleset" "demo_ratelimit" {
   zone_id     = var.cloudflare_zone_id
   name        = "argus-halo edge rate limit"
-  description = "Throttle the keyed caption/scan endpoints and the report sink per client IP."
+  description = "Throttle the caption/scan endpoints and the report sink per client IP."
   kind        = "zone"
   phase       = "http_ratelimit"
 

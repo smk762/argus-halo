@@ -8,7 +8,8 @@ Caddy passes each /api/<service>/* namespace through, so a service's own gating
 is the public boundary, and moving an image pin can widen it with no diff here.
 This is the check for that: same compose file, same Caddyfile, same read-only
 mounts and pins as the host, with three local substitutions (data paths, the
-published port, plain HTTP instead of ACME). Each refusal is probed at the edge
+published port, plain HTTP instead of ACME) and a throwaway Postgres in place of
+core's, given lens's role by the script core runs. Each refusal is probed at the edge
 and, where a service has its own switch, again behind the edge, so one lock
 failing is visible even while the other holds.
 
@@ -18,14 +19,17 @@ statically instead.
 
 Needs docker (with compose) and python3 + pyyaml.
 """
+import hashlib
 import http.client
 import json
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.parse
+import zlib
 from pathlib import Path
 
 import yaml
@@ -36,10 +40,8 @@ EDGE = 18080
 DIRECT = {"lens": 8100, "curator": 8101, "quarry": 8102, "forge": 8103, "proof": 8104, "atlas": 8105}
 ENV = {
     "DOMAIN": HOST,
-    "ARGUS_BACKEND": "openai-compat",
-    "ARGUS_OPENAI_COMPAT_BASE_URL": "http://127.0.0.1:9/v1",
-    "ARGUS_OPENAI_COMPAT_MODEL": "placeholder",
-    "ARGUS_OPENAI_COMPAT_API_KEY": "smoke-caption-key",
+    "ARGUS_BACKEND": "replay",
+    "CORTEX_PG_URL": "postgresql://lens_replay:smokecaptionrole@postgres:5432/argus?connect_timeout=5",
     "ARGUS_CURATOR_SCAN_ROOT": "/srv/argus/samples",
     "ARGUS_CURATOR_EXPORT_ROOT": "",
     "QUARRY_HOME": "/srv/argus/quarry",
@@ -54,6 +56,16 @@ ENV = {
 # test is the service's own switch and not the token check in front of it.
 TOKENS = {svc: f"smoke-{svc}-token" for svc in ("lens", "curator", "forge")}
 ENV.update({f"ARGUS_{svc.upper()}_API_TOKEN": tok for svc, tok in TOKENS.items()})
+ROLE_PASSWORD = "smokecaptionrole"
+# The columns lens's replay reads, as cortex's store/schema.py declares them.
+LINEAGE = """
+CREATE TABLE source_asset (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), uri text NOT NULL, sha256 text UNIQUE);
+CREATE TABLE caption (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  asset_id uuid NOT NULL REFERENCES source_asset(id), version integer NOT NULL DEFAULT 1, backend text,
+  profile jsonb NOT NULL DEFAULT '{}', final_caption text NOT NULL, variants jsonb NOT NULL DEFAULT '{}',
+  raw_tags text, raw_prose text, metadata jsonb NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE human_edit (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), edited_caption text NOT NULL);
+"""
 INSPECT_TIMEOUT = 60
 COMPOSE_TIMEOUT = 1800  # `up` pulls about 14 GB of images on a cold host
 failures = []
@@ -73,6 +85,10 @@ def build(work: Path) -> Path:
         ]
         if name in DIRECT:
             svc["ports"] = [f"127.0.0.1:1{DIRECT[name]}:{DIRECT[name]}"]
+    core = yaml.safe_load((REPO / "stack/core/compose.yaml").read_text())["services"]
+    services["postgres"] = {  # core's image, on the demo's network and with nothing kept
+        "image": core["postgres"]["image"], "tmpfs": ["/var/lib/postgresql/data"],
+        "environment": ["POSTGRES_USER=argus", "POSTGRES_PASSWORD=smoke", "POSTGRES_DB=argus"]}
     services["caddy"]["ports"] = [f"127.0.0.1:{EDGE}:80"]
     shutil.copy(REPO / "stack/demo/csp-reports/csp_sink.py", work / "csp_sink.py")  # apply.sh's install
     caddyfile = (REPO / "stack/demo/Caddyfile").read_text()
@@ -172,7 +188,7 @@ def probe():
     expect("quarry fetch off", health("quarry")[1].get("fetch_allowed"), False)
     expect("quarry serves the mounted pool", health("quarry")[1].get("quarry_home"), ENV["QUARRY_HOME"])
     expect("lens read_only", health("lens")[1].get("read_only"), True)
-    expect("lens backends pinned", health("lens")[1].get("allowed_backends"), ["openai-compat"])
+    expect("lens backends pinned", health("lens")[1].get("allowed_backends"), ["replay"])
     expect("curator export root unset", health("curator")[1].get("export_root", "missing"), None)
     expect("curator move off", health("curator")[1].get("allow_move"), False)
     expect("curator delete off", health("curator")[1].get("delete_any"), False)
@@ -317,6 +333,52 @@ def run(cmd, timeout, **kw):
         return subprocess.CompletedProcess(cmd, 124, stdout="", stderr=f"timed out after {timeout} s")
 
 
+def png(shade):
+    """A 64 px grey PNG, so its bytes and sha256 are known here."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + bytes([shade]) * 64 for _ in range(64))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def caption(image):
+    """POST an image to lens through the edge, as the studio page does."""
+    body = (b'--smoke\r\nContent-Disposition: form-data; name="file"; filename="x.png"\r\n'
+            b"Content-Type: image/png\r\n\r\n" + image + b"\r\n--smoke--\r\n")
+    headers = {"Host": HOST, "Origin": f"http://{HOST}", "Content-Type": "multipart/form-data; boundary=smoke"}
+    return fetch(f"http://127.0.0.1:{EDGE}/api/lens/caption", "POST", headers, body)
+
+
+def replay(compose):
+    """lens returns a recorded caption, 404s an image without one, and its role can do nothing else."""
+    print("caption replay")
+
+    def psql(sql, user="argus"):
+        return compose("exec", "-T", "postgres", "psql", "-U", user, "-d", "argus", "-v", "ON_ERROR_STOP=1", "-qAt",
+                       "-f", "-", input=sql, capture_output=True, text=True, check=False)
+
+    recorded, unknown = png(40), png(200)
+    role = (REPO / "stack/core/lens-replay-role.sql").read_text()
+    seed = f"""{LINEAGE}
+WITH a AS (INSERT INTO source_asset (uri, sha256) VALUES ('x.png', '{hashlib.sha256(recorded).hexdigest()}') RETURNING id)
+INSERT INTO caption (asset_id, backend, final_caption) SELECT id, 'wd14', 'a recorded caption' FROM a;"""
+    for step, sql in (("the lineage loads", seed), ("the role is made", f"\\set lens_password '{ROLE_PASSWORD}'\n{role}"),
+                      ("the role script runs twice", f"\\set lens_password '{ROLE_PASSWORD}'\n{role}")):
+        done = psql(sql)
+        expect(step, done.returncode, 0, done.stderr or "")
+    status, text, _ = caption(recorded)
+    expect("a recorded image gets its caption", (status, "a recorded caption" in text), (200, True), text[:300])
+    status, text, _ = caption(unknown)
+    expect("an image with no recording is a 404", status, 404, text[:300])
+    for what, sql in (("write a caption", "UPDATE caption SET final_caption = 'x'"),
+                      ("write once it turns read-only off", "SET default_transaction_read_only = off; DELETE FROM caption"),
+                      ("read another table", "SELECT * FROM human_edit"),
+                      ("make a table", "CREATE TABLE t (i int)"),
+                      ("make a temporary table", "SET default_transaction_read_only = off; CREATE TEMP TABLE t (i int)")):
+        expect(f"lens's role can't {what}", psql(sql, "lens_replay").returncode != 0, True)
+
+
 def secrets(compose):
     print("secrets")
     for svc in ("frontend", "caddy", "lens", "curator", "quarry", "forge", "proof", "atlas", "csp-reports"):
@@ -330,7 +392,7 @@ def secrets(compose):
         expect(f"{svc} can be inspected", env.returncode, 0, env.stderr or "")
         if env.returncode == 0:
             if svc != "lens":
-                expect(f"{svc} does not hold the caption key", "smoke-caption-key" in env.stdout, False)
+                expect(f"{svc} does not hold the caption role's password", ROLE_PASSWORD in env.stdout, False)
             for owner, tok in TOKENS.items():
                 if svc not in (owner, "caddy"):
                     expect(f"{svc} does not hold {owner}'s token", tok in env.stdout, False)
@@ -365,6 +427,7 @@ def main():
                 time.sleep(3)
             probe()
             csp_sink(compose)
+            replay(compose)
             secrets(compose)
             if failures:
                 compose("ps", "-a")

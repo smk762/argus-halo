@@ -37,7 +37,8 @@ compose file, Caddyfile and pins, then checks that:
 - case changes, doubled slashes, `..` segments and percent-encoding do not slip
   past the edge refusals;
 - lens, curator and forge refuse cross-site writes;
-- only lens holds the caption key, and each service token is held only by its
+- only lens holds a store credential, and that role can read two tables and write
+  none; each service token is held only by its
   service and Caddy;
 - the CSP report sink answers `POST` with an empty `204`, refuses every other
   method at the edge, caps the body, and stores no query string, fragment, IP

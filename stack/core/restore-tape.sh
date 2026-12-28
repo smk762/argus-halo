@@ -120,6 +120,8 @@ wait_for postgres pg_isready -h "$PRIVATE_IP" -U argus -q
 # The password goes in the environment: psql's argv is readable in /proc.
 PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$PRIVATE_IP" -p 5432 -U argus -d argus \
   -v ON_ERROR_STOP=1 --single-transaction -f /opt/argus/tape/lineage.sql
+# The dump recreated the tables, and their grants went with the old ones.
+/opt/argus/stack/lens-replay-role.sh
 
 # --- vectors (Qdrant) ---
 # Each snapshot's filename is its collection name; upload recreates the

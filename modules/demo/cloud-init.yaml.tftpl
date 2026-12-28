@@ -32,19 +32,11 @@ write_files:
       ARGUS_LENS_URL=http://lens:8100
 
       # --- argus-lens (captioning) ------------------------------------------
-      # No GPU on this box. lens 0.5.0 SHIPS the lineage-replay backend
-      # (argus-lens#45) but it is not switched on: ARGUS_BACKEND stays
-      # openai-compat, so captions come from an OpenAI-compatible vision
-      # endpoint (default: Cerebras gemma-4-31b). Flip ARGUS_BACKEND to replay
-      # in the change that also renders the CORTEX_* store settings it reads.
-      ARGUS_BACKEND=openai-compat
-      ARGUS_OPENAI_COMPAT_BASE_URL=${lens_caption_base_url}
-      ARGUS_OPENAI_COMPAT_MODEL=${lens_caption_model}
-      # Single-quoted: an operator-supplied key must not word-split or expand
-      # when apply.sh sources this file; compose's env_file parser strips the
-      # quotes the same way bash does. variables.tf rejects keys that could
-      # break either parser (embedded quotes/whitespace).
-      ARGUS_OPENAI_COMPAT_API_KEY='${lens_caption_api_key}'
+      # No GPU and no hosted model: lens returns the captions the tape recorded
+      # (docs/adr/0013), and 404s an image that has none. The DSN is a role
+      # that can only read the two caption tables on core.
+      ARGUS_BACKEND=replay
+      CORTEX_PG_URL=${lens_replay_pg_url}
 
       # --- argus-quarry (provenance gallery) --------------------------------
       # Read-only API: every route is a GET. QUARRY_HOME is the provenance pool
