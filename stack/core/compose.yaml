@@ -14,7 +14,8 @@
 # the Hetzner firewall (tests/security.tftest.hcl) limits it, and it holds no
 # store credentials (#15). check-cloud-init.sh refuses any other exception.
 # The `:?` makes compose refuse to start when PRIVATE_IP is unset or empty: a
-# bare `:5432:5432` would publish on every interface.
+# bare `:5432:5432` would publish on every interface. The passwords have it too:
+# Grafana and MinIO fall back to a well-known default login when theirs is empty.
 
 # Pin the project name declaratively too (apply.sh also passes -p argus): an
 # ad-hoc invocation from /opt/argus/stack would otherwise derive the project
@@ -29,7 +30,7 @@ services:
     ports: ["${PRIVATE_IP:?PRIVATE_IP must be set}:5432:5432"]
     environment:
       - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       - POSTGRES_DB=${POSTGRES_DB}
     volumes: ["/opt/argus/data/postgres:/var/lib/postgresql/data"]
     healthcheck:
@@ -58,8 +59,8 @@ services:
     command: server /data --console-address ":9001"
     ports: ["${PRIVATE_IP:?PRIVATE_IP must be set}:9000:9000"]
     environment:
-      - MINIO_ROOT_USER=${MINIO_ROOT_USER}
-      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:?MINIO_ROOT_USER must be set}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD must be set}
       - MINIO_PROMETHEUS_AUTH_TYPE=${MINIO_PROMETHEUS_AUTH_TYPE}
     volumes: ["/opt/argus/data/minio:/data"]
 
@@ -117,7 +118,7 @@ services:
     ports: ["${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}"]
     environment:
       - GF_SERVER_HTTP_PORT=${GF_SERVER_HTTP_PORT}
-      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?GF_SECURITY_ADMIN_PASSWORD must be set}
       - GF_USERS_ALLOW_SIGN_UP=${GF_USERS_ALLOW_SIGN_UP}
       - GF_AUTH_ANONYMOUS_ENABLED=${GF_AUTH_ANONYMOUS_ENABLED}
     volumes:

@@ -29,6 +29,7 @@ bump may break things.
 ### Fixed
 
 - Core's compose file refuses to start when `PRIVATE_IP` is unset, instead of publishing the stores on every interface.
+  It also refuses an empty Postgres, MinIO or Grafana password.
 - The CSP report sink keeps no userinfo from a URL it can't parse, brackets IPv6 hosts, accepts a report whose line
   number is `Infinity`, and no longer lets filtered reports use up the sample slots of real ones.
 - `check-cloud-init.sh` fails on a registry's 401 or 403 for a pinned image, reads `$VAR` as well as `${VAR}`, and
