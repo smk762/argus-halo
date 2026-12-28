@@ -7,14 +7,17 @@ bump may break things.
 
 ### Changed
 
+- **The demo host gets its own tape.** `make tape` now builds `demo-tape.tar.zst` beside `tape.tar.zst`, and the demo
+  host is given a presigned URL for that one alone, so the public host no longer holds a URL that reads core's stores.
+  **Upgrading:** run `make tape` and set the new `demo_tape_dump_url` workspace variable as well as `tape_dump_url`.
+  Without it the demo host starts unseeded, and `plan` warns. Refreshing `tape_dump_url` no longer rebuilds the demo host.
 - **lens replays the captions the tape recorded, and calls no hosted model** (#117, ADR 0013). An image with no recorded
   caption is a `404`, uploads included. It reads core's Postgres through a new role that can only read the
   `source_asset` and `caption` tables. **Upgrading:** delete the `lens_caption_api_key`, `lens_caption_base_url` and
   `lens_caption_model` workspace variables, and revoke the key if nothing else uses it. Both hosts' `user_data` changes, so the next apply
   **replaces both hosts**: refresh `tape_dump_url` first. `make tape` now names each sample image that has no caption.
 - The demo host's `.env` no longer carries the reserved `CORTEX_*` keys, two of them store credentials nothing there
-  reads. Rotating the Postgres or MinIO password now rebuilds core alone, unless the same apply picks up a new
-  `tape_dump_url`, which both hosts carry. The key set is part of `user_data`, so the next apply **replaces the demo
+  reads. Rotating the Postgres or MinIO password now rebuilds core alone. The key set is part of `user_data`, so the next apply **replaces the demo
   host**.
 - Pins: quarry 0.5.0 to 0.7.1, proof 0.9.0 to 0.11.0, curator 0.28.0 to 0.29.1, lens 0.20.0 to
   0.20.1, studio 0.7.1 to 0.8.0, atlas 0.7.0 to 0.7.1. Data recorded with the

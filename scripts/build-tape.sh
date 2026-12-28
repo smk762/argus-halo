@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 #
-# Build "the tape": a single tape.tar.zst holding the recorded pipeline run that
-# core restores on first boot. Run this locally, against the stores the real
-# pipeline populated (docs/tape.md, step 1). Invoked via `make tape`.
+# Build "the tape": the recorded pipeline run, as two archives. tape.tar.zst holds
+# the store dumps core restores on first boot; demo-tape.tar.zst holds the demo/
+# subtree the demo host is seeded from. Run this locally, against the stores the
+# real pipeline populated (docs/tape.md, step 1). Invoked via `make tape`.
+#
+# Two archives, not one, because each host gets a presigned URL for its own: the
+# demo host is public, and a URL for the whole tape would hand whoever takes it
+# over core's stores as well.
 #
 # Archive layout -- the contract this script SHARES with two restore sides:
 # core's (stack/core/restore-tape.sh) reads the store dumps; the demo host's
-# (stack/demo/restore-seed.sh) reads only the demo/ subtree. Change the
-# layout, change all three.
+# (stack/demo/restore-seed.sh) reads the demo/ subtree. Change the layout,
+# change all three. MANIFEST is in both.
 #
 #     MANIFEST                      what's inside + counts, for eyeballing
 #     lineage.sql                   pg_dump of the lineage DAG (schema + data)
@@ -39,6 +44,7 @@
 #     SRC_S3_SECRET_KEY  minioadmin
 #     SRC_S3_BUCKET      argus-tape
 #     OUT                ./tape.tar.zst
+#     DEMO_OUT           demo-tape.tar.zst beside OUT
 #
 # Demo-tier seed trees (#9) are local directories, each optional -- point them at
 # the pipeline's local stores to seed the gallery/forge/proof pages, or leave them
@@ -60,9 +66,10 @@
 #
 #     TAPE_QDRANT_MINOR  minor the restore side runs (default: read from the pin)
 #
-# Upload to R2 is opt-in: set the R2_* block and the archive is copied to the
-# bucket and a presigned URL is printed for the tape_dump_url workspace variable.
-# Without it, the build stops at the local archive and tells you the next step.
+# Upload to R2 is opt-in: set the R2_* block and both archives are copied to the
+# bucket and a presigned URL is printed for each, for the tape_dump_url and
+# demo_tape_dump_url workspace variables. Without it, the build stops at the local
+# archives and tells you the next step.
 #
 #     R2_ACCOUNT_ID          Cloudflare account id (or set R2_ENDPOINT directly)
 #     R2_ACCESS_KEY_ID       R2 S3 API token
@@ -94,6 +101,7 @@ SRC_S3_ACCESS_KEY="${SRC_S3_ACCESS_KEY:-${CORTEX_S3_ACCESS_KEY:-minioadmin}}"
 SRC_S3_SECRET_KEY="${SRC_S3_SECRET_KEY:-${CORTEX_S3_SECRET_KEY:-minioadmin}}"
 SRC_S3_BUCKET="${SRC_S3_BUCKET:-${CORTEX_S3_BUCKET:-argus-tape}}"
 OUT="${OUT:-tape.tar.zst}"
+DEMO_OUT="${DEMO_OUT:-$(dirname "$OUT")/demo-tape.tar.zst}"
 MC_IMAGE="${MC_IMAGE:-pgsty/mc:RELEASE.2026-11-12T00-00-00Z}"
 
 # Demo-tier seed sources (#9). Each optional -- unset means that tier ships empty.
@@ -310,7 +318,7 @@ fi
   echo "samples_uncaptioned=$samples_uncaptioned"
 } > "$work/MANIFEST"
 
-say "packing $OUT"
+say "packing $OUT and $DEMO_OUT"
 # Normalize what the archive RECORDS: both restore sides extract as root, and
 # root's tar restores recorded owners and modes verbatim -- so without this the
 # tape carries the build box's uids and any restrictive local modes (0600
@@ -319,9 +327,14 @@ say "packing $OUT"
 # style, so X keeps directories traversable and preserves existing exec bits
 # without adding any. restore-seed.sh still chmods per tier as a backstop for
 # tapes built before this line.
-tar --zstd --owner=0 --group=0 --mode='u=rwX,go=rX' \
-  -cf "$OUT" -C "$work" MANIFEST lineage.sql qdrant blobs demo
-say "built $OUT ($(du -h "$OUT" | cut -f1)) -- ${pg_rows} lineage rows, ${qdrant_count} collections, ${blob_count} blobs, ${demo_files} demo-seed files"
+pack() {  # pack <archive> <member...>
+  local out="$1"; shift
+  tar --zstd --owner=0 --group=0 --mode='u=rwX,go=rX' -cf "$out" -C "$work" "$@"
+}
+pack "$OUT" MANIFEST lineage.sql qdrant blobs
+pack "$DEMO_OUT" MANIFEST demo
+say "built $OUT ($(du -h "$OUT" | cut -f1)) -- ${pg_rows} lineage rows, ${qdrant_count} collections, ${blob_count} blobs"
+say "built $DEMO_OUT ($(du -h "$DEMO_OUT" | cut -f1)) -- ${demo_files} demo-seed files"
 
 # --- 5. upload to R2 (opt-in) ------------------------------------------------
 R2_ENDPOINT="${R2_ENDPOINT:-}"
@@ -332,9 +345,10 @@ fi
 if [ -z "$R2_ENDPOINT" ] || [ -z "${R2_ACCESS_KEY_ID:-}" ] || [ -z "${R2_SECRET_ACCESS_KEY:-}" ]; then
   cat <<EOF
 
-Local archive is ready but was NOT uploaded (no R2 credentials in env).
-To publish and get a tape_dump_url, either upload manually to the bucket from
-\`terraform output -raw tape_bucket\`, or re-run with the R2_* block set:
+The local archives are ready but were NOT uploaded (no R2 credentials in env).
+To publish them and get a tape_dump_url and a demo_tape_dump_url, either upload
+both manually to the bucket from \`terraform output -raw tape_bucket\`, or re-run
+with the R2_* block set:
 
   R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... make tape
 EOF
@@ -358,25 +372,30 @@ if [ -z "${R2_BUCKET:-}" ]; then
        Refusing to guess: uploading to the wrong bucket looks like success."
 fi
 R2_URL_EXPIRY="${R2_URL_EXPIRY:-168h}"
-say "upload  ->  $R2_ENDPOINT/$R2_BUCKET/tape.tar.zst"
+say "upload  ->  $R2_ENDPOINT/$R2_BUCKET/{tape,demo-tape}.tar.zst"
+abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; }
 docker run --rm \
   -e R2_ENDPOINT -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY -e R2_BUCKET -e R2_URL_EXPIRY \
-  -v "$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT"):/tape.tar.zst:ro" \
+  -v "$(abspath "$OUT"):/tape.tar.zst:ro" -v "$(abspath "$DEMO_OUT"):/demo-tape.tar.zst:ro" \
   --entrypoint sh "$MC_IMAGE" -ec '
     mc alias set r2 "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
     mc mb --ignore-existing "r2/$R2_BUCKET" >/dev/null
-    mc cp /tape.tar.zst "r2/$R2_BUCKET/tape.tar.zst"
-    # Capture then require a non-empty URL: set -e aborts if mc share fails, and
-    # the emptiness check catches a parse miss (an mc output-format change) so a
-    # broken publish fails loudly instead of printing nothing and exiting 0.
-    raw="$(mc share download --expire="$R2_URL_EXPIRY" "r2/$R2_BUCKET/tape.tar.zst")"
-    url="$(printf "%s\n" "$raw" | sed -n "s/^Share: //p")"
-    if [ -z "$url" ]; then
-      echo "could not parse a presigned URL from mc share output:" >&2
-      printf "%s\n" "$raw" >&2
-      exit 1
-    fi
-    echo
-    echo "Set this as the tape_dump_url workspace variable (expires in $R2_URL_EXPIRY):"
-    printf "%s\n" "$url"
+    publish() {  # publish <archive> <workspace variable>
+      mc cp "/$1" "r2/$R2_BUCKET/$1"
+      # Capture then require a non-empty URL: set -e aborts if mc share fails, and
+      # the emptiness check catches a parse miss (an mc output-format change) so a
+      # broken publish fails loudly instead of printing nothing and exiting 0.
+      raw="$(mc share download --expire="$R2_URL_EXPIRY" "r2/$R2_BUCKET/$1")"
+      url="$(printf "%s\n" "$raw" | sed -n "s/^Share: //p")"
+      if [ -z "$url" ]; then
+        echo "could not parse a presigned URL from mc share output:" >&2
+        printf "%s\n" "$raw" >&2
+        exit 1
+      fi
+      echo
+      echo "Set this as the $2 workspace variable (expires in $R2_URL_EXPIRY):"
+      printf "%s\n" "$url"
+    }
+    publish tape.tar.zst tape_dump_url
+    publish demo-tape.tar.zst demo_tape_dump_url
   '

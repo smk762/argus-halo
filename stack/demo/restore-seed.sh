@@ -5,8 +5,8 @@
 # from. Runs BEFORE `compose up` -- unlike core's
 # restore-tape.sh, which loads INTO running stores -- because these are
 # bind-mount SOURCES the containers read at start. Idempotent via a marker.
-# Same archive as scripts/build-tape.sh; only demo/ is used here (core reads
-# lineage/qdrant/blobs, which this ignores).
+# Reads demo-tape.tar.zst from scripts/build-tape.sh (an older single tape works
+# too: only its demo/ subtree is used).
 set -euo pipefail
 # Capture an operator-supplied override BEFORE sourcing: a plain assignment in
 # a sourced file overwrites the environment (set -a only marks for export), so
@@ -41,7 +41,7 @@ TAPE_URL="${CLI_TAPE_URL:-${PENDING_URL:-${TAPE_DUMP_URL:-}}}"
 # :ro, so unlike the pre-0.2.3 rw mount it cannot create a store on first
 # request, and /ready plus every data GET answer 503 until a pool is
 # seeded. The other tiers render empty pages.
-[ -z "$TAPE_URL" ] && { echo "no tape_dump_url set, demo tiers start empty (quarry 503s until seeded -- its :ro mount forbids creating a store)"; exit 0; }
+[ -z "$TAPE_URL" ] && { echo "no demo_tape_dump_url set, demo tiers start empty (quarry 503s until seeded -- its :ro mount forbids creating a store)"; exit 0; }
 
 cd /srv/argus
 # Mirror restore-tape.sh's fetch: separate transport failures from an expired
@@ -62,12 +62,12 @@ case "$http_code" in
     rm -f tape.tar.zst
     echo "the tape URL was rejected (HTTP $http_code) -- an R2 presign expires after" >&2
     echo "7 days. Rebuild with 'make tape', then re-run PASSING the fresh URL (the one" >&2
-    echo "in deploy.env expired with it), and set the tape_dump_url workspace variable:" >&2
+    echo "in deploy.env expired with it), and set the demo_tape_dump_url variable:" >&2
     echo "  TAPE_DUMP_URL='<new url>' /opt/argus/stack/restore-seed.sh" >&2
     exit 1 ;;
   *)
     rm -f tape.tar.zst
-    echo "the tape fetch returned HTTP $http_code -- check what tape_dump_url points at." >&2
+    echo "the tape fetch returned HTTP $http_code -- check what demo_tape_dump_url points at." >&2
     exit 1 ;;
 esac
 

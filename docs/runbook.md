@@ -97,7 +97,7 @@ are now enforced by code and need no human:
 
 What's left:
 
-- [ ] **`tape_dump_url` is fresh** if you are seeding (§5); `plan` warns when it has expired. Any apply that changes
+- [ ] **`tape_dump_url` and `demo_tape_dump_url` are fresh** if you are seeding (§5); `plan` warns when it has expired. Any apply that changes
       cloud-init or a `random_password` recreates the host(s), and core re-runs
       the restore on first boot against whatever URL is in the workspace. R2
       presigns expire after 7 days.
@@ -304,12 +304,13 @@ Skip for an empty-store demo. To seed from a recorded pipeline run:
    ```
 
    That dumps Postgres, snapshots every Qdrant collection, mirrors the MinIO
-   bucket, packs `tape.tar.zst`, uploads it to the bucket from `terraform output
-   -raw tape_bucket`, and prints a presigned URL. Point it at non-default local
+   bucket, packs `tape.tar.zst` for core and `demo-tape.tar.zst` for the demo host,
+   uploads both to the bucket from `terraform output -raw tape_bucket`, and prints
+   a presigned URL for each. Point it at non-default local
    stores with `SRC_*`, or load a cortex `.env` with `ENV_FILE=...` — a bare
    `source` won't survive `make` (see [scripts/build-tape.sh](../scripts/build-tape.sh)).
-   Omit the `R2_*` vars to build the archive only and upload by hand.
-2. Set that presigned URL as the `tape_dump_url` workspace variable.
+   Omit the `R2_*` vars to build the archives only and upload by hand.
+2. Set them as the `tape_dump_url` and `demo_tape_dump_url` workspace variables.
 3. Re-apply (which recreates core and restores on first boot), or re-run the
    restore in place. The URL is baked into the on-host script at plan time, so
    pass a fresh one explicitly rather than expecting the script to pick up the
@@ -335,8 +336,8 @@ signed), then rebuild with `make tape`.
 `blobs/` into the bucket). It's idempotent: it no-ops once
 `/opt/argus/data/.tape-restored` exists. Delete that marker to force a re-seed.
 
-The **demo host** has its own counterpart, `restore-seed.sh`: it reads the same
-tape's `demo/` subtree, drops each tier onto its bind-mount source
+The **demo host** has its own counterpart, `restore-seed.sh`: it reads the
+demo tape (`demo_tape_dump_url`, never core's), drops each tier onto its bind-mount source
 (`samples`, `quarry`, `exports`, `proof`, `atlas` and `dem` under the host's seed root), and
 makes the trees world-readable (`a+rX` — quarry 0.2.3+ reads its `:ro` pool
 as a non-root user, uid 10001 on that release). `atlas` and `dem` are
@@ -459,8 +460,9 @@ expired first (§5), or you rotate a password and lose the seed data in the same
 apply.
 
 The demo host holds only lens's read-only role, so rotating the three above
-leaves the public site up. **Refreshing `tape_dump_url` does not**: both hosts carry the URL
-in `deploy.env`, so an apply that picks up a new one rebuilds demo as well. That
+leaves the public site up, and so does refreshing `tape_dump_url`, which only core
+holds. **Refreshing `demo_tape_dump_url` does not**: the demo host carries it in
+`deploy.env`, so an apply that picks up a new one rebuilds that host. That
 is a **public outage**: the demo host gets a new IPv4 (the DNS record updates),
 and its `caddy_data` volume goes with it, so Caddy re-issues its certificate on
 the way back up.

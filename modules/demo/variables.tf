@@ -43,11 +43,11 @@ variable "ssh_key_ids" {
   type        = list(string)
 }
 
-# The demo host restores the same tape core does, but reads only its demo/ subtree
-# (quarry/forge/proof/samples seed) via restore-seed.sh. Empty => tiers start
-# empty. See variables.tf (root) for the full contract and docs/tape.md.
+# The demo tape (quarry/forge/proof/samples seed), read by restore-seed.sh. Not
+# core's tape: this host is public. Empty => tiers start empty. See variables.tf
+# (root) for the full contract and docs/tape.md.
 variable "tape_dump_url" {
-  description = "Presigned tape URL; empty starts the host unseeded."
+  description = "Presigned demo tape URL; empty starts the host unseeded."
   type        = string
   default     = ""
   sensitive   = true

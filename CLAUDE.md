@@ -42,7 +42,8 @@ Each rule names what fails when it is broken. **UNENFORCED** means only this fil
 | Interpolate a `${VAR}` the rendered env does not define | `check` |
 | Restore a tape or seed over live data, or a tape whose Qdrant minor cannot be checked against the live one | `check` (marker guard); `tests/test_restore_scripts.py`; `SEED_FORCE=1` is the operator override |
 | Put changeable things in `user_data` (ForceNew: an edit replaces the host and loses its volumes, #18) | Partial: `check` limits `write_files`. A value edit fails `scripts/check-plan.py` in the CI plan unless labelled `replace-hosts`; the plan is skipped without `TF_API_TOKEN`, and for forks and Dependabot |
-| Replace core with an expired `tape_dump_url` (presigned, 7 days at most) | `check "tape_url_fresh"` in `tape.tf` warns at plan time; `tftest` |
+| Replace a host with an expired `tape_dump_url` (core) or `demo_tape_dump_url` (demo), presigned, 7 days at most | `check "tape_url_fresh"` and `"demo_tape_url_fresh"` in `tape.tf` warn at plan time; `tftest` |
+| Give the demo host the URL of core's tape | `var.demo_tape_dump_url` refuses the same object; `tests/test_demo_env.py`; `tftest` |
 | Destroy the R2 tape bucket in passing | `prevent_destroy` in `dns.tf` |
 | Leave a smoke run's stack, its `halo-smoke` volumes or its `smoke.env` behind (a failed `up` included), or crash on a service with no container instead of failing the check | `tests/test_smoke_demo.py` (pytest, CI `smoke script unit tests`) |
 | Commit tfvars or state | `check`, `.gitignore` |

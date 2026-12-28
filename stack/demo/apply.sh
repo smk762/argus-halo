@@ -45,7 +45,7 @@ if ! cmp -s csp-reports/csp_sink.py /opt/argus/csp_sink.py; then
 fi
 
 # Seed the read-only mount sources BEFORE the containers that mount them start
-# (#9). A no-op when tape_dump_url is unset or the tape predates the demo/
+# (#9). A no-op when demo_tape_dump_url is unset or the tape predates the demo/
 # subtree -- though an unseeded quarry answers 503 on /ready and its data
 # routes until a pool arrives: its :ro mount forbids creating a store. The
 # other tiers render empty pages. A genuine seed FAILURE (e.g. an expired
