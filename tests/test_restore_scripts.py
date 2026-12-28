@@ -290,3 +290,12 @@ def test_a_failed_lineage_load_is_not_recorded(host):
     host.fake("psql", "#!/usr/bin/env bash\nexit 1\n")
     assert host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT).returncode != 0
     assert not (host.opt / "data/.tape-restore-progress").exists()
+
+
+def test_an_expired_url_partway_through_does_not_advise_overwriting_the_tape(host):
+    interrupted(host)
+    host.fake("curl", "#!/usr/bin/env bash\nprintf 403\n")
+    result = host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT)
+    assert result.returncode != 0 and "Do NOT run 'make tape'" in result.stderr
+    (host.opt / "data/.tape-restore-progress").unlink()
+    assert "Rebuild with 'make tape'" in host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT).stderr

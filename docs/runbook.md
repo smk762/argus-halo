@@ -359,7 +359,9 @@ A tape with no `demo/` subtree is refused under `SEED_FORCE=1` and the current
 seed is left as it is: a forced re-seed needs a tape that carries the demo tiers.
 
 If `restore-tape.sh` stops partway, re-run it with the same tape: the stores it already filled
-are skipped, so nothing written to them since is lost. A rebuilt tape is a
+are skipped, so nothing written to them since is lost. If its URL has expired,
+presign the `tape.tar.zst` already in the bucket again (`mc share download`);
+don't run `make tape`, which overwrites it. A rebuilt tape is a
 different tape, and is refused until you export `TAPE_FORCE=1` as well, because
 starting over replaces what those stores hold. Both restore scripts wait for a
 running `argus-update`, and for each other's run on the same host.

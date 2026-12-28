@@ -28,6 +28,8 @@ LOCK=/opt/argus/.argus-update.lock
 flock -n 9 || { echo "waiting for another argus-update or restore to finish"; flock 9; }
 
 MARKER=/opt/argus/data/.tape-restored
+# The steps an unfinished restore completed, and its tape (written below).
+PROGRESS=/opt/argus/data/.tape-restore-progress
 
 # deploy.env carries the URL the host was born with -- useless once an R2
 # presign has expired. An operator-supplied TAPE_DUMP_URL (captured above)
@@ -75,6 +77,15 @@ case "$http_code" in
   401|403)
     rm -f tape.tar.zst
     echo "the tape URL was rejected (HTTP $http_code)." >&2
+    if [ -f "$PROGRESS" ]; then
+      # `make tape` uploads over the same object, so the usual advice would
+      # destroy the only tape that can finish this restore.
+      echo "An earlier restore stopped partway, and only the SAME tape can finish it." >&2
+      echo "Do NOT run 'make tape': it overwrites that tape in the bucket. Presign the" >&2
+      echo "existing tape.tar.zst again ('mc share download'), then re-run here with" >&2
+      echo "the fresh URL in TAPE_DUMP_URL. See docs/runbook.md > Seed the tape." >&2
+      exit 1
+    fi
     echo "If it is an R2 presigned URL it has almost certainly EXPIRED -- R2" >&2
     echo "caps them at 7 days. Rebuild with 'make tape', then re-run here and" >&2
     echo "PASS the fresh URL -- the one in deploy.env was written at plan time" >&2
@@ -127,7 +138,6 @@ fi
 # a later step failed skips it instead of discarding what was written since.
 # A different tape can't continue that restore (the stores would not match each
 # other), and starting over discards those writes, so that needs TAPE_FORCE=1.
-PROGRESS=/opt/argus/data/.tape-restore-progress
 tape_id="tape=$(sha256sum < tape.tar.zst | cut -d' ' -f1)"
 if [ -f "$PROGRESS" ] && ! grep -qxF "$tape_id" "$PROGRESS"; then
   if [ "${TAPE_FORCE:-}" != 1 ]; then
