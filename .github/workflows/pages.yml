@@ -33,7 +33,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: plan
-        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+        uses: smk762/argus-ci/.github/actions/pages-deploy@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0
         with:
           step: check
           prod-from: tag
@@ -50,7 +50,7 @@ jobs:
         run: node web/vendor/dh/sync-shared.mjs --check web
 
       - if: steps.plan.outputs.go == 'true'
-        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+        uses: smk762/argus-ci/.github/actions/pages-deploy@0c81df89e7b32c9f5f852e0219a509ff81d7998f # v1.6.0
         with:
           step: deploy
           environment: ${{ steps.plan.outputs.environment }}
