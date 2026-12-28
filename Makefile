@@ -4,7 +4,7 @@
 # is building the tape, which has several moving parts. See scripts/build-tape.sh
 # for configuration (source stores, R2 upload) and docs/tape.md.
 
-.PHONY: tape fmt validate test smoke check-cloud-init
+.PHONY: tape fmt validate test smoke check-cloud-init check-pqc
 
 # Build tape.tar.zst from the local pipeline stores (and upload to R2 if the
 # R2_* env is set). Override sources via SRC_* / CORTEX_* -- see the script header.
@@ -38,3 +38,9 @@ smoke:
 # list and waf.tf's rate-limit expression still agree.
 check-cloud-init:
 	./scripts/check-cloud-init.sh
+
+# Post-quantum key agreement on both TLS legs (edge and Cloudflare -> Caddy).
+# Reads zone settings with CLOUDFLARE_API_TOKEN; HOST=<proxied hostname> adds a
+# live probe of the edge. Not in CI: it needs a token and the network.
+check-pqc:
+	python3 scripts/check-pqc.py $(if $(HOST),--host $(HOST))
