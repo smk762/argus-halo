@@ -35,6 +35,13 @@ resource "random_password" "postgres" {
   special = false
 }
 
+# The role the demo's lens replays captions through. Not the owner's password:
+# the demo host is public, and this role can only read two tables (ADR 0013).
+resource "random_password" "lens_replay_db" {
+  length  = 40
+  special = false
+}
+
 resource "random_password" "minio" {
   length  = 40
   special = false
@@ -69,10 +76,11 @@ module "core" {
   private_ip  = local.core_private_ip
   admin_ip    = var.admin_ip
 
-  postgres_password = random_password.postgres.result
-  minio_secret_key  = random_password.minio.result
-  tape_dump_url     = var.tape_dump_url
-  stack_tarball_url = local.stack_tarball_url
+  postgres_password       = random_password.postgres.result
+  lens_replay_db_password = random_password.lens_replay_db.result
+  minio_secret_key        = random_password.minio.result
+  tape_dump_url           = var.tape_dump_url
+  stack_tarball_url       = local.stack_tarball_url
 
   # Monitoring: Prometheus/Grafana live here; Prometheus also scrapes the demo
   # tier's node_exporter over the private network.
@@ -104,10 +112,8 @@ module "demo" {
   # seed the quarry/forge/proof/samples mounts (#9). One URL to rotate.
   tape_dump_url = var.tape_dump_url
 
-  # Captioning backend (interim, until lens replay lands -- argus-lens#45).
-  lens_caption_api_key  = var.lens_caption_api_key
-  lens_caption_base_url = var.lens_caption_base_url
-  lens_caption_model    = var.lens_caption_model
+  # lens replays the tape's captions from core (ADR 0013).
+  lens_replay_pg_url = module.core.lens_replay_pg_url
 
   lens_api_token    = random_password.service_token["lens"].result
   curator_api_token = random_password.service_token["curator"].result

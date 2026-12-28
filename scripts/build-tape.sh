@@ -111,7 +111,7 @@ warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 need() { command -v "$1" >/dev/null 2>&1 || die "missing dependency: $1"; }
-need pg_dump; need curl; need jq; need tar; need zstd; need docker
+need pg_dump; need psql; need curl; need jq; need tar; need zstd; need docker
 
 # --- 0. qdrant compatibility gate --------------------------------------------
 # A Qdrant snapshot restores only into the same minor version, and the restore
@@ -277,6 +277,25 @@ while IFS= read -r -d '' wal; do
   say "  checkpointed $(basename "$db") -- quarry serves it from a :ro mount"
 done < <(find "$work/demo" -path "$work/demo/quarry/*" -name '*-wal' -type f -print0 2>/dev/null)
 
+# lens replays captions by the image's sha256 and 404s one with no recording
+# (docs/adr/0013), so name every sample that would.
+samples_total=0; samples_uncaptioned=0
+if [ -d "$work/demo/samples" ]; then
+  psql "$SRC_PG_URL" -v ON_ERROR_STOP=1 -qAt \
+    -c 'SELECT DISTINCT a.sha256 FROM source_asset a JOIN caption c ON c.asset_id = a.id WHERE a.sha256 IS NOT NULL' \
+    > "$work/captioned" || die "could not read the recorded captions from the source database"
+  while IFS= read -r -d '' img; do
+    samples_total=$((samples_total + 1))
+    if ! grep -qxF "$(sha256sum < "$img" | cut -d' ' -f1)" "$work/captioned"; then
+      samples_uncaptioned=$((samples_uncaptioned + 1))
+      warn "no recorded caption for ${img#"$work/demo/"} -- lens will 404 it"
+    fi
+  done < <(find "$work/demo/samples" -type f \
+    \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) -print0)
+  rm -f "$work/captioned"
+  say "captions recorded for $((samples_total - samples_uncaptioned)) of $samples_total sample images"
+fi
+
 # --- 4. manifest + archive ---------------------------------------------------
 {
   echo "# argus tape -- restored into core on first boot (docs/tape.md)"
@@ -288,6 +307,7 @@ done < <(find "$work/demo" -path "$work/demo/quarry/*" -name '*-wal' -type f -pr
   echo "blobs=$blob_count"
   echo "source_bucket=$SRC_S3_BUCKET"
   echo "demo_seed_files=$demo_files"
+  echo "samples_uncaptioned=$samples_uncaptioned"
 } > "$work/MANIFEST"
 
 say "packing $OUT"

@@ -1,11 +1,9 @@
-# These are cortex's contract, verbatim: CORTEX_PG_URL / CORTEX_QDRANT_URL /
-# CORTEX_S3_ENDPOINT. Nothing takes them yet. modules/demo gets the ones lens
-# needs when a service reads them (argus-lens#45), so the demo host holds no
-# store credential until then.
+# The store addresses, for cortex's CORTEX_* settings. modules/demo takes the
+# first, for lens alone; nothing reads the others yet.
 
-output "cortex_pg_url" {
-  description = "Lineage store DSN on the private network."
-  value       = "postgresql://argus:${var.postgres_password}@${var.private_ip}:5432/argus"
+output "lens_replay_pg_url" {
+  description = "Lineage store DSN for lens's replay: a role that can only read two tables (docs/adr/0013)."
+  value       = "postgresql://lens_replay:${var.lens_replay_db_password}@${var.private_ip}:5432/argus?connect_timeout=5"
   sensitive   = true
 }
 

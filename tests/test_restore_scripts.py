@@ -32,7 +32,13 @@ class Host:
         for d in (self.opt / "data", self.srv, self.src, self.bin):
             d.mkdir(parents=True)
         self.log.touch()
-        (self.opt / ".env").write_text("PRIVATE_IP=127.0.0.1\nPOSTGRES_PASSWORD=x\nS3_BUCKET=b\n")
+        (self.opt / ".env").write_text(
+            "PRIVATE_IP=127.0.0.1\nPOSTGRES_PASSWORD=x\nLENS_REPLAY_DB_PASSWORD=rolepw\nS3_BUCKET=b\n")
+        (self.opt / "stack").mkdir()
+        for name in ("lens-replay-role.sh", "lens-replay-role.sql"):
+            text = (STACK / "core" / name).read_text().replace("/opt/argus", str(self.opt))
+            (self.opt / "stack" / name).write_text(text)
+            (self.opt / "stack" / name).chmod(0o755)
         (self.opt / "deploy.env").write_text("TAPE_DUMP_URL=http://tape/x\n")
         for name in ("psql", "pg_isready", "docker"):
             self.fake(name, f'#!/usr/bin/env bash\necho "{name} $*" >> "$FAKE_LOG"\n')
@@ -93,6 +99,16 @@ def test_a_qdrant_minor_that_differs_or_cannot_be_read_restores_nothing(host, qd
     assert result.returncode == 1
     assert "Qdrant" in result.stderr
     assert not seeded and not marked
+
+
+def test_a_restore_gives_the_replay_role_its_grants_back(host):
+    # The dump drops and recreates the tables, and a grant goes with its table.
+    host.fake("psql", '#!/usr/bin/env bash\necho "psql $*" >> "$FAKE_LOG"\n[ "${!#}" = - ] && cat >> "$FAKE_LOG"\ntrue\n')
+    result, _, marked = restore_tape(host, '{"version":"1.18.0"}')
+    assert result.returncode == 0 and marked, result.stderr
+    log = host.log.read_text()
+    assert log.index("lineage.sql") < log.index("\\set lens_password 'rolepw'") < log.index("GRANT SELECT")
+    assert not any("rolepw" in line for line in log.splitlines() if line.startswith("psql "))
 
 
 def test_an_older_tape_without_a_qdrant_version_restores_with_a_warning(host):
@@ -160,7 +176,7 @@ def test_a_demo_subtree_is_found_in_a_listing_larger_than_a_pipe_buffer(host):
 
 
 def test_the_lineage_load_keeps_the_password_off_the_command_line_and_is_all_or_nothing(host):
-    (host.opt / ".env").write_text("PRIVATE_IP=127.0.0.1\nPOSTGRES_PASSWORD=s3cret-pw\nS3_BUCKET=b\n")
+    (host.opt / ".env").write_text("PRIVATE_IP=127.0.0.1\nPOSTGRES_PASSWORD=s3cret-pw\nLENS_REPLAY_DB_PASSWORD=rolepw\nS3_BUCKET=b\n")
     host.fake("psql", '#!/usr/bin/env bash\necho "psql $* PGPASSWORD=${PGPASSWORD:-}" >> "$FAKE_LOG"\n')
     result, seeded, _ = restore_tape(host, '{"version":"1.18.0"}')
     assert result.returncode == 0, result.stderr

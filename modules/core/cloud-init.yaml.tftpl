@@ -29,6 +29,8 @@ write_files:
       POSTGRES_USER=argus
       POSTGRES_PASSWORD=${postgres_password}
       POSTGRES_DB=argus
+      # The read-only role the demo's lens uses (docs/adr/0013).
+      LENS_REPLAY_DB_PASSWORD=${lens_replay_db_password}
 
       # --- minio (blob store) ---
       MINIO_ROOT_USER=${minio_access_key}

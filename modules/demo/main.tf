@@ -12,20 +12,18 @@ resource "hcloud_server" "demo" {
   }
 
   user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
-    domain                = var.domain
-    curator_scan_root     = var.curator_scan_root
-    curator_export_root   = var.curator_export_root
-    tape_dump_url         = var.tape_dump_url
-    quarry_home           = var.quarry_home
-    forge_export_root     = var.forge_export_root
-    proof_home            = var.proof_home
-    lens_caption_base_url = var.lens_caption_base_url
-    lens_caption_model    = var.lens_caption_model
-    lens_caption_api_key  = var.lens_caption_api_key
-    lens_api_token        = var.lens_api_token
-    curator_api_token     = var.curator_api_token
-    forge_api_token       = var.forge_api_token
-    stack_tarball_url     = var.stack_tarball_url
+    domain              = var.domain
+    curator_scan_root   = var.curator_scan_root
+    curator_export_root = var.curator_export_root
+    tape_dump_url       = var.tape_dump_url
+    quarry_home         = var.quarry_home
+    forge_export_root   = var.forge_export_root
+    proof_home          = var.proof_home
+    lens_replay_pg_url  = var.lens_replay_pg_url
+    lens_api_token      = var.lens_api_token
+    curator_api_token   = var.curator_api_token
+    forge_api_token     = var.forge_api_token
+    stack_tarball_url   = var.stack_tarball_url
   })
 
   labels = {

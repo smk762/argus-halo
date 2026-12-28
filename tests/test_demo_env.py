@@ -16,6 +16,15 @@ def test_every_secret_on_the_demo_host_has_a_consumer():
     assert sorted(k for k in keys if f"${{{k}" not in stack and f"${k}" not in stack) == []
 
 
-def test_no_store_credential_reaches_the_demo_host():
+def test_the_only_store_credential_on_the_demo_host_is_the_read_only_caption_role():
     template = (ROOT / "modules/demo/cloud-init.yaml.tftpl").read_text()
-    assert not re.search(r"^\s*CORTEX_\w+=", template, re.M)
+    assert re.findall(r"^\s*(CORTEX_\w+=.*)$", template, re.M) == ["CORTEX_PG_URL=${lens_replay_pg_url}"]
+    assert "lens_replay_pg_url = module.core.lens_replay_pg_url" in (ROOT / "main.tf").read_text()
+    [dsn] = re.findall(r"postgresql://[^\"]+", (ROOT / "modules/core/outputs.tf").read_text())
+    assert dsn.startswith("postgresql://lens_replay:${var.lens_replay_db_password}@")
+
+
+def test_lens_replays_and_calls_no_hosted_model():
+    template = (ROOT / "modules/demo/cloud-init.yaml.tftpl").read_text()
+    assert re.findall(r"^\s*ARGUS_BACKEND=(.*)$", template, re.M) == ["replay"]
+    assert "OPENAI_COMPAT" not in template + (ROOT / "stack/demo/compose.yaml").read_text()

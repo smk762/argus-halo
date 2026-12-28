@@ -158,12 +158,6 @@ run "unavailable_server_type_only_warns_without_check_stock" {
   expect_failures = [check.stock]
 }
 
-run "quoted_caption_key_is_rejected" {
-  command = plan
-  variables { lens_caption_api_key = "it's" }
-  expect_failures = [var.lens_caption_api_key]
-}
-
 run "project_page_hostname_is_rejected" {
   command = plan
   variables {

@@ -12,16 +12,17 @@ resource "hcloud_server" "core" {
   }
 
   user_data = templatefile("${path.module}/cloud-init.yaml.tftpl", {
-    private_ip             = var.private_ip
-    postgres_password      = var.postgres_password
-    minio_access_key       = var.minio_access_key
-    minio_secret_key       = var.minio_secret_key
-    tape_dump_url          = var.tape_dump_url
-    s3_bucket              = var.s3_bucket
-    demo_private_ip        = var.demo_private_ip
-    grafana_admin_password = var.grafana_admin_password
-    grafana_port           = var.grafana_port
-    stack_tarball_url      = var.stack_tarball_url
+    private_ip              = var.private_ip
+    postgres_password       = var.postgres_password
+    lens_replay_db_password = var.lens_replay_db_password
+    minio_access_key        = var.minio_access_key
+    minio_secret_key        = var.minio_secret_key
+    tape_dump_url           = var.tape_dump_url
+    s3_bucket               = var.s3_bucket
+    demo_private_ip         = var.demo_private_ip
+    grafana_admin_password  = var.grafana_admin_password
+    grafana_port            = var.grafana_port
+    stack_tarball_url       = var.stack_tarball_url
   })
 
   labels = {

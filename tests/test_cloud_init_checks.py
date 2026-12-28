@@ -173,12 +173,12 @@ def test_a_dropped_guard_fails(tmp_path, svc, line):
 
 
 @pytest.mark.parametrize("line", [
-    "ARGUS_LENS_OPENAI_COMPAT_API_KEY=x", "ARGUS_OPENAI_COMPAT_API_KEY=x", "OTHER=${ARGUS_OPENAI_COMPAT_API_KEY}",
+    "CORTEX_PG_URL=x", "CORTEX_S3_ENDPOINT=x", "OTHER=${CORTEX_PG_URL}",
 ])
-def test_the_caption_key_on_another_service_is_refused(tmp_path, line):
+def test_a_store_credential_on_another_service_is_refused(tmp_path, line):
     known = "      - ARGUS_PROOF_READ_ONLY=1\n"
     result = posture(tmp_path, known, known + f"      - {line}\n")
-    assert result.returncode != 0 and "only lens may hold the caption key" in result.stderr
+    assert result.returncode != 0 and "only lens may hold a store credential" in result.stderr
 
 
 @pytest.mark.parametrize(("env", "want"), [

@@ -44,6 +44,12 @@ variable "postgres_password" {
   sensitive   = true
 }
 
+variable "lens_replay_db_password" {
+  description = "Password of the read-only Postgres role lens replays captions through (docs/adr/0013). Letters and digits only."
+  type        = string
+  sensitive   = true
+}
+
 variable "minio_access_key" {
   description = "MinIO root user."
   type        = string
