@@ -121,15 +121,43 @@ elif [ "$(printf '%s' "$tape_qdrant" | cut -d. -f1,2)" \
   exit 1
 fi
 
+# --- progress of an unfinished restore ---
+# The stores are live while this runs, and loading one replaces what it holds.
+# So each finished step is recorded, with the tape it came from: a re-run after
+# a later step failed skips it instead of discarding what was written since.
+# A different tape can't continue that restore (the stores would not match each
+# other), and starting over discards those writes, so that needs TAPE_FORCE=1.
+PROGRESS=/opt/argus/data/.tape-restore-progress
+tape_id="tape=$(sha256sum < tape.tar.zst | cut -d' ' -f1)"
+if [ -f "$PROGRESS" ] && ! grep -qxF "$tape_id" "$PROGRESS"; then
+  if [ "${TAPE_FORCE:-}" != 1 ]; then
+    echo "an earlier restore stopped partway, and it used a different tape. Loading this" >&2
+    echo "one replaces the stores that restore filled, with anything written since." >&2
+    echo "Nothing has been changed. Re-run with the same tape to finish that restore," >&2
+    echo "or with TAPE_FORCE=1 to start over from this one." >&2
+    exit 1
+  fi
+  rm -f "$PROGRESS"
+fi
+restored() { [ -f "$PROGRESS" ] && grep -qxF "$1" "$PROGRESS"; }
+record() {
+  [ -f "$PROGRESS" ] || printf '%s\n' "$tape_id" > "$PROGRESS"
+  printf '%s\n' "$1" >> "$PROGRESS"
+}
+
 # --- lineage (Postgres) ---
 wait_for postgres pg_isready -h "$PRIVATE_IP" -U argus -q
-# ON_ERROR_STOP: a failed/partial load must abort (set -e) BEFORE the marker
-# is written, so a broken restore is retried, not recorded as success. One
-# transaction, so a failed load leaves nothing behind; the dump's own
-# --clean --if-exists makes a retry after a later step's failure safe too.
+# ON_ERROR_STOP: a failed/partial load must abort (set -e) BEFORE it is
+# recorded, so a broken restore is retried, not recorded as success. One
+# transaction, so a failed load leaves nothing behind.
 # The password goes in the environment: psql's argv is readable in /proc.
-PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$PRIVATE_IP" -p 5432 -U argus -d argus \
-  -v ON_ERROR_STOP=1 --single-transaction -f /opt/argus/tape/lineage.sql
+if restored lineage; then
+  echo "lineage already restored from this tape, keeping it"
+else
+  PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$PRIVATE_IP" -p 5432 -U argus -d argus \
+    -v ON_ERROR_STOP=1 --single-transaction -f /opt/argus/tape/lineage.sql
+  record lineage
+fi
 # The dump recreated the tables, and their grants went with the old ones.
 /opt/argus/stack/lens-replay-role.sh
 
@@ -139,10 +167,12 @@ PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$PRIVATE_IP" -p 5432 -U argus -d argus 
 for snap in /opt/argus/tape/qdrant/*.snapshot; do
   [ -e "$snap" ] || break
   col="$(basename "$snap" .snapshot)"
+  restored "qdrant/$col" && { echo "qdrant collection $col already restored, keeping it"; continue; }
   echo "restoring qdrant collection $col"
   curl -fsS -X POST \
     "http://$PRIVATE_IP:6333/collections/$col/snapshots/upload?priority=snapshot" \
     -H "Content-Type:multipart/form-data" -F "snapshot=@$snap"
+  record "qdrant/$col"
 done
 
 # --- blobs (MinIO) ---
@@ -161,6 +191,7 @@ docker run --rm --network host -v /opt/argus/tape/blobs:/blobs:ro \
   '
 
 touch "$MARKER"
+rm -f "$PROGRESS"
 # Reclaim the extraction scratch (a full second copy of the blobs) now that
 # the stores hold the data; the marker records completion.
 rm -f tape.tar.zst

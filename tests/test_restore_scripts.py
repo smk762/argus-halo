@@ -246,3 +246,47 @@ def test_a_restore_run_by_argus_update_does_not_wait_for_its_own_lock(host, scri
     result = subprocess.run(["bash", "-c", held, "argus-update", str(host.opt / ".argus-update.lock"), *argv],
                             env=env, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and "waiting" not in result.stdout, result.stderr
+
+
+def interrupted(host):
+    """A restore that filled Postgres and Qdrant, then failed on the blobs."""
+    host.pack({"MANIFEST": "qdrant_version=1.18.3\n", "lineage.sql": "", "qdrant/images.snapshot": "", "blobs/x": ""})
+    host.fake("docker", "#!/usr/bin/env bash\nexit 1\n")
+    result = host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT)
+    assert result.returncode != 0 and not (host.opt / "data/.tape-restored").exists()
+    assert loads(host) == (1, 1)
+    host.log.write_text("")
+    host.fake("docker", '#!/usr/bin/env bash\necho "docker $*" >> "$FAKE_LOG"\n')
+
+
+def loads(host):
+    log = host.log.read_text().splitlines()
+    return (sum(ln.startswith("psql ") and "lineage.sql" in ln for ln in log),
+            sum(ln.startswith("curl http") and "/snapshots/upload" in ln for ln in log))
+
+
+def test_finishing_an_interrupted_restore_keeps_the_stores_it_already_filled(host):
+    interrupted(host)
+    result = host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT)
+    assert result.returncode == 0, result.stderr
+    assert loads(host) == (0, 0) and "docker run" in host.log.read_text()
+    assert (host.opt / "data/.tape-restored").exists()
+    assert not (host.opt / "data/.tape-restore-progress").exists()
+
+
+def test_a_different_tape_replaces_a_partly_restored_store_only_when_forced(host):
+    interrupted(host)
+    host.pack({"MANIFEST": "qdrant_version=1.18.3\nblobs=2\n", "lineage.sql": "", "qdrant/images.snapshot": "", "blobs/y": ""})
+    refused = host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT)
+    assert refused.returncode != 0 and "TAPE_FORCE=1" in refused.stderr
+    assert loads(host) == (0, 0) and "docker" not in host.log.read_text()
+    forced = host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT, TAPE_FORCE="1")
+    assert forced.returncode == 0, forced.stderr
+    assert loads(host) == (1, 1)
+
+
+def test_a_failed_lineage_load_is_not_recorded(host):
+    host.pack({"MANIFEST": "qdrant_version=1.18.3\n", "lineage.sql": "", "blobs/x": ""})
+    host.fake("psql", "#!/usr/bin/env bash\nexit 1\n")
+    assert host.run("core/restore-tape.sh", FAKE_QDRANT=QDRANT).returncode != 0
+    assert not (host.opt / "data/.tape-restore-progress").exists()
