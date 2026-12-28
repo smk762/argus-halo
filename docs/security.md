@@ -68,7 +68,10 @@ would make the probe destructive. Their edge refusal is asserted statically by
   `thumb` once per tile.
 - Generated secrets are in Terraform state, which is why state lives in HCP
   Terraform and `*.tfvars` is gitignored. They also reach the hosts in
-  `user_data`, readable through the Hetzner metadata service from the host.
+  `user_data`, readable by anyone with access to the Hetzner project, and from
+  the host through the Hetzner metadata service. Containers cannot reach that
+  service: `metadata-guard.sh` blocks it before Docker starts. The exception is
+  node-exporter, which runs on the host's network.
 - Containment limits what a caller can reach. There is no authentication on the
   public API: the service tokens authenticate Caddy, not the visitor
   ([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)). Whatever the edge

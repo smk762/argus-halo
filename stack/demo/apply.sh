@@ -13,6 +13,10 @@ set -a
 . /opt/argus/deploy.env
 set +a
 
+# Before any container starts: they must not read this host's secrets from the
+# metadata service.
+./metadata-guard.sh
+
 # Create every mount source before compose starts. Docker would create a
 # missing bind source as a root-owned directory anyway, but doing it here keeps
 # the seed layout explicit and matches what the tape restores into (#9).

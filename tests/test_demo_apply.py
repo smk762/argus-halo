@@ -30,6 +30,7 @@ def run(tmp_path, caddy_down, up_fails=False):
     docker.write_text(DOCKER)
     docker.chmod(0o755)
     text = (DEMO / "apply.sh").read_text().replace("./restore-seed.sh", "true")
+    text = text.replace("./metadata-guard.sh", "true")  # it writes a systemd unit; tests/test_metadata_guard.py
     text = text.replace("/opt/argus", str(opt)).replace("/srv/argus", str(srv))
     env = {"PATH": f"{bindir}:{os.environ['PATH']}", "FAKE_LOG": str(log),
            "CADDY_DOWN": "1" if caddy_down else "",

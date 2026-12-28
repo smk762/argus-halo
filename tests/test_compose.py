@@ -87,3 +87,10 @@ def test_grafana_publishes_onto_the_port_it_listens_on():
     text = _text("stack/core/compose.yaml")
     assert 'ports: ["${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}"]' in text
     assert "- GF_SERVER_HTTP_PORT=${GF_SERVER_HTTP_PORT}" in text
+
+
+def test_core_refuses_to_start_with_an_empty_password():
+    # Grafana (public, behind the firewall) and MinIO fall back to a well-known login when theirs is empty.
+    text = _text("stack/core/compose.yaml")
+    for key in ("GF_SECURITY_ADMIN_PASSWORD", "POSTGRES_PASSWORD", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD"):
+        assert f"- {key}=${{{key}:?{key} must be set}}\n" in text, key

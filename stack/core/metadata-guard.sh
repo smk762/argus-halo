@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Keep containers away from the cloud metadata service. Hetzner serves this
+# host's user_data there, and user_data carries the host's secrets (docs/adr/0008),
+# so without this any container, or a request forged through one, could read them.
+#
+# The rule sits in raw PREROUTING: it sees only packets arriving on an interface,
+# so containers on a bridge are blocked and the host's own cloud-init is not.
+# (A host-network container, node-exporter here, counts as the host.) Docker never
+# flushes that chain, and the unit runs before Docker does on every boot.
+#
+# The same file in both tiers: each host fetches only its own (tests/test_metadata_guard.py).
+set -euo pipefail
+
+cat > /etc/systemd/system/argus-metadata-guard.service <<'UNIT'
+[Unit]
+Description=Block containers from the cloud metadata service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'iptables -w -t raw -C PREROUTING -d 169.254.169.254 -j DROP 2>/dev/null || iptables -w -t raw -I PREROUTING -d 169.254.169.254 -j DROP'
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable argus-metadata-guard.service
+# restart, not start: a unit that already ran stays "active" and would not re-check the rule.
+systemctl restart argus-metadata-guard.service
