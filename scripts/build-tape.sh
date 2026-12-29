@@ -38,6 +38,7 @@
 # Override any individual value:
 #
 #     SRC_PG_URL         postgresql://argus:argus@localhost:5432/argus
+#                        (its password reaches pg_dump and psql as PGPASSWORD, not in their arguments)
 #     SRC_QDRANT_URL     http://localhost:6333
 #     SRC_S3_ENDPOINT    http://localhost:9000
 #     SRC_S3_ACCESS_KEY  minioadmin
@@ -188,6 +189,22 @@ mkdir -p "$work/qdrant" "$work/blobs"
 # restore) replays cleanly instead of erroring on existing tables / doubling
 # rows. Restore runs it under `psql -v ON_ERROR_STOP=1`, so a genuine failure
 # aborts loudly rather than being silently recorded as a successful seed.
+# Any local user can read a command line, so the password leaves the URL here and
+# travels in the environment, which libpq reads. A password spelled any other way
+# is refused rather than passed on.
+if [[ "$SRC_PG_URL" =~ (^|[?\&[:space:]])password[[:space:]]*= ]]; then
+  die "SRC_PG_URL carries a password= parameter, which would show on pg_dump's command line.
+       Write it as postgresql://user:password@host/db, or set PGPASSWORD instead."
+fi
+if [[ "$SRC_PG_URL" =~ ^(postgres(ql)?://[^/@:]*):([^/@]*)@(.*)$ ]]; then
+  SRC_PG_URL="${BASH_REMATCH[1]}@${BASH_REMATCH[4]}"
+  pg_password="${BASH_REMATCH[3]//\\/\\\\}"
+  if [ -n "$pg_password" ]; then
+    # %XX is the URL's escape; printf's is \xXX.
+    printf -v PGPASSWORD '%b' "${pg_password//%/\\x}"
+    export PGPASSWORD
+  fi
+fi
 # Redact any user:pass@ before echoing the URL so a real password never hits the log.
 say "pg_dump lineage  <-  $(printf '%s' "$SRC_PG_URL" | sed -E 's#://[^@/]+@#://***@#')"
 pg_dump "$SRC_PG_URL" --no-owner --no-privileges --clean --if-exists --file "$work/lineage.sql"
