@@ -244,20 +244,15 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/
   -v "$work/blobs:/blobs" --entrypoint sh "$MC_IMAGE" -ec '
     [ -n "${SRC_S3_BUCKET:-}" ] || { echo "SRC_S3_BUCKET is empty -- refusing to mirror all buckets" >&2; exit 1; }
     mc alias set src "$SRC_S3_ENDPOINT" "$SRC_S3_ACCESS_KEY" "$SRC_S3_SECRET_KEY" >/dev/null
-    # Prove the endpoint is reachable with these creds before concluding "no
-    # blobs": a failed bucket LIST is a connection/auth error and must abort, not
-    # silently pack an empty tape.
-    if ! mc ls src >/dev/null; then
-      echo "cannot reach source S3 at $SRC_S3_ENDPOINT -- bad endpoint or credentials" >&2
-      exit 1
-    fi
-    # Only a bucket that does not exist means "no blobs". Any other failure
-    # (access denied on the bucket, a dropped connection) aborts too.
+    # Ask for the bucket itself, not the list of buckets, which credentials scoped
+    # to one bucket may not read. Only a bucket that does not exist means "no
+    # blobs". Any other failure (access denied, a dropped connection, a key that
+    # "does not exist in our records") aborts, rather than pack an empty tape.
     if err="$(mc ls "src/$SRC_S3_BUCKET" 2>&1 >/dev/null)"; then
       mc mirror --overwrite "src/$SRC_S3_BUCKET" /blobs
     else
       case "$err" in
-        *"does not exist"*)
+        *[Bb]"ucket"*"does not exist"*)
           echo "bucket $SRC_S3_BUCKET not found on source -- tape will carry no blobs" >&2 ;;
         *)
           echo "cannot list bucket $SRC_S3_BUCKET on source: $err" >&2
