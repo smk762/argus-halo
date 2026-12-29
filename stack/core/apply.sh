@@ -13,6 +13,10 @@ set -a
 . /opt/argus/deploy.env
 set +a
 
+# Before any container starts, the promtool one below included: they must not
+# read this host's secrets from the metadata service.
+./metadata-guard.sh
+
 # Scrape targets carry host private IPs, which prometheus cannot read from its
 # environment -- render them in here. $-substitution only for the two names
 # listed, so a future ${...} in the template cannot be swallowed silently.
@@ -40,10 +44,6 @@ docker compose -p argus -f compose.yaml run --rm --no-deps -T \
 cat "$tmp_prom" > /opt/argus/prometheus.yml
 rm -f "$tmp_prom"
 trap - EXIT
-
-# Before any container starts: they must not read this host's secrets from the
-# metadata service.
-./metadata-guard.sh
 
 mkdir -p /opt/argus/data/postgres /opt/argus/data/qdrant /opt/argus/data/minio
 

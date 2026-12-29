@@ -429,6 +429,9 @@ for tier, services in tiers.items():
             sys.exit(f"error: stack/{tier} {name} is on the host network, so it must set a numeric non-root "
                      f"`user:`, no-new-privileges, and no privileged or cap_add: metadata-guard.sh lets root "
                      f"read the host's secrets")
+        if svc.get("pid") == "host" and uid == "65534":
+            sys.exit(f"error: stack/{tier} {name} sees every process on the host, so it must not run as nobody "
+                     f"(65534): other images do, and a shared uid can read their environment")
 
 # The read-only switches are load-bearing (several are not image defaults), so
 # deleting or flipping one is a build failure rather than a review catch. Each is

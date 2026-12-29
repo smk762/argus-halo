@@ -35,6 +35,7 @@ bump may break things.
 
 - Containers on both hosts can no longer read `user_data`, which carries the host's secrets, from the metadata service.
   That includes node-exporter, which is on the host's network.
+- node-exporter no longer shares a user with postgres-exporter, whose environment holds the Postgres password.
 - Core's compose file refuses to start when `PRIVATE_IP` is unset, instead of publishing the stores on every interface.
   It also refuses an empty Postgres, MinIO or Grafana password.
 - The CSP report sink keeps no userinfo from a URL it can't parse, brackets IPv6 hosts, accepts a report whose line

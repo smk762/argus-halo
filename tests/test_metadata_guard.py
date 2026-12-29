@@ -36,8 +36,8 @@ def test_both_tiers_ship_the_same_guard():
 @pytest.mark.parametrize("tier", TIERS)
 def test_the_guard_runs_before_any_container_starts(tier):
     code = [ln.strip() for ln in (STACK / tier / "apply.sh").read_text().splitlines()]
-    up = next(i for i, ln in enumerate(code) if ln.startswith("docker compose") and " up " in ln)
-    assert code.index("./metadata-guard.sh") < up
+    first = next(i for i, ln in enumerate(code) if ln.startswith("docker compose"))
+    assert code.index("./metadata-guard.sh") < first
 
 
 def test_the_unit_runs_before_docker_on_every_boot(tmp_path):
