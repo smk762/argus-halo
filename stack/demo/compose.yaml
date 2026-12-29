@@ -238,6 +238,9 @@ services:
     image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     network_mode: host
+    # The image's own user, stated: metadata-guard.sh keeps every host-network
+    # process but root away from the metadata service, which serves the secrets.
+    user: "65534:65534"
     pid: host
     command:
       - "--path.rootfs=/host"

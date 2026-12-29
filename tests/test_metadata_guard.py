@@ -50,7 +50,9 @@ def test_the_unit_runs_before_docker_on_every_boot(tmp_path):
 @pytest.mark.parametrize(("exists", "added"), [("0", 1), ("1", 0)])
 def test_the_rule_drops_the_metadata_address_and_is_added_once(tmp_path, exists, added):
     unit, log, env = install(tmp_path)
-    [command] = re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", unit, re.M)
-    subprocess.run(["sh", "-c", command], env={**env, "RULE_EXISTS": exists}, check=True, timeout=30)
-    rule = "-t raw -I PREROUTING -d 169.254.169.254 -j DROP"
-    assert sum(rule in ln for ln in log.read_text().splitlines()) == added
+    for command in re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", unit, re.M):
+        subprocess.run(["sh", "-c", command], env={**env, "RULE_EXISTS": exists}, check=True, timeout=30)
+    # Containers on a bridge arrive through PREROUTING; one on the host's network sends through OUTPUT, as root does.
+    for rule in ("-t raw -I PREROUTING -d 169.254.169.254 -j DROP",
+                 "-t raw -I OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j DROP"):
+        assert sum(rule in ln for ln in log.read_text().splitlines()) == added
