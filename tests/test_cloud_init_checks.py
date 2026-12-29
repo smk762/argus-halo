@@ -220,3 +220,16 @@ def test_the_tape_takes_the_quarry_pool_from_either_name(env, want):
     result = subprocess.run(["bash", "-uc", line + '\nprintf %s "$SRC_QUARRY_HOME"'], capture_output=True, text=True,
                             timeout=60, env={"PATH": "/usr/bin:/bin", **env})
     assert (result.returncode, result.stdout) == (0, want)
+
+
+@pytest.mark.parametrize("missing", ["terraform", "python3", "curl"])
+def test_a_missing_tool_stops_the_checks(tmp_path, missing):
+    # Without curl, every pullability check would end in a warning and the script in "all checks passed".
+    for name in {"terraform", "python3", "curl"} - {missing}:
+        (tmp_path / name).write_text("#!/bin/sh\n")
+        (tmp_path / name).chmod(0o755)
+    body = HELPERS + between("command -v terraform", "pip install pyyaml)\"\n") + "echo reached\n"
+    result = subprocess.run([shutil.which("bash"), "-c", body], env={"PATH": str(tmp_path)},
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0 and "reached" not in result.stdout
+    assert f"missing dependency: {missing}" in result.stderr
