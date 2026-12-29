@@ -289,9 +289,18 @@ capture_tree() {  # capture_tree <label> <src dir> <dest subdir under demo/>
   # restore side drops it straight onto /srv/argus/<tier> without a nested level.
   cp -a "$src/." "$dest/"
   # A link that leads out of the tree names a path on this machine: broken on the
-  # demo host, or pointing at one of its own files. Links inside the tree stay.
-  local link
+  # demo host, or pointing at one of its own files. Links inside the tree stay;
+  # one that spells its target as an absolute path in the source is made relative,
+  # so it leads to the copy.
+  local link target root; root="$(realpath -- "$src")"
   while IFS= read -r -d '' link; do
+    target="$(readlink -- "$link")"
+    if [ "${target#/}" != "$target" ]; then
+      target="$(realpath -m -- "$target")"
+      case "$target" in
+        "$root"/*) ln -sfnr -- "$dest/${target#"$root"/}" "$link" ;;
+      esac
+    fi
     case "$(realpath -m -- "$link" 2>/dev/null)" in
       "$(realpath -- "$dest")"/*) ;;
       *) warn "$label: left out ${link#"$dest"/}, a link to $(readlink -- "$link")"; rm -f -- "$link" ;;

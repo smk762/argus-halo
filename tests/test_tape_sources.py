@@ -92,3 +92,26 @@ def test_a_seed_link_out_of_its_directory_is_left_out_of_the_tape(tmp_path):
     assert sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if not p.is_dir()) == ["a.png", "sub/inside"]
     assert "absolute" in result.stderr and "sub/climbs" in result.stderr
     assert (src / "absolute").is_symlink() and secret.read_text() == "private"
+
+
+def test_an_absolute_link_into_the_seed_directory_leads_to_the_copy(tmp_path):
+    src = tmp_path / "src"
+    (src / "sub/deep").mkdir(parents=True)
+    (src / "a.png").write_text("image")
+    (src / "sub/deep/abs").symlink_to(src / "a.png")
+    (src / "dir").symlink_to(src / "sub")
+    (src / "chain").symlink_to(src / "sub/deep/abs")
+    (tmp_path / "src-other").write_text("private")
+    (src / "sibling").symlink_to(tmp_path / "src-other")
+    (tmp_path / "alias").symlink_to(src)  # the operator may name the directory through a link of its own
+    (src / "via-alias").symlink_to(tmp_path / "alias/a.png")
+    body = part("demo_files=0", "capture_tree samples ") + f'capture_tree samples "{tmp_path / "alias"}" samples\n'
+    result = run(tmp_path, body)
+    assert result.returncode == 0, result.stderr
+    dest = tmp_path / "demo/samples"
+    links = {str(p.relative_to(dest)): os.readlink(p) for p in dest.rglob("*") if p.is_symlink()}
+    assert links.pop("chain") in ("sub/deep/abs", "a.png")
+    assert links == {"sub/deep/abs": "../../a.png", "dir": "sub", "via-alias": "a.png"}
+    assert (dest / "chain").read_text() == "image"
+    assert "sibling" in result.stderr
+    assert (src / "sub/deep/abs").readlink() == src / "a.png"
