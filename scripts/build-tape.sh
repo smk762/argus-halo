@@ -244,20 +244,23 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/
   -v "$work/blobs:/blobs" --entrypoint sh "$MC_IMAGE" -ec '
     [ -n "${SRC_S3_BUCKET:-}" ] || { echo "SRC_S3_BUCKET is empty -- refusing to mirror all buckets" >&2; exit 1; }
     mc alias set src "$SRC_S3_ENDPOINT" "$SRC_S3_ACCESS_KEY" "$SRC_S3_SECRET_KEY" >/dev/null
-    # Prove the endpoint is reachable with these creds before concluding "no
-    # blobs": a failed bucket LIST is a connection/auth error and must abort, not
-    # silently pack an empty tape.
-    if ! mc ls src >/dev/null; then
-      echo "cannot reach source S3 at $SRC_S3_ENDPOINT -- bad endpoint or credentials" >&2
-      exit 1
-    fi
-    # Only a bucket that does not exist means "no blobs". Any other failure
-    # (access denied on the bucket, a dropped connection) aborts too.
+    # Ask for the bucket itself, not the list of buckets, which credentials scoped
+    # to one bucket may not read. Only a bucket that does not exist means "no
+    # blobs". Any other failure (access denied, a dropped connection, a key that
+    # "does not exist in our records") aborts, rather than pack an empty tape.
     if err="$(mc ls "src/$SRC_S3_BUCKET" 2>&1 >/dev/null)"; then
       mc mirror --overwrite "src/$SRC_S3_BUCKET" /blobs
     else
       case "$err" in
-        *"does not exist"*)
+        *[Bb]"ucket"*"does not exist"*)
+          # mc says this of any server that answers 404, such as another service on
+          # that port. Listing the buckets tells: S3 lists them or denies access.
+          if ! err="$(mc ls src 2>&1 >/dev/null)"; then
+            case "$err" in
+              *"Access Denied"*) ;;
+              *) echo "$SRC_S3_ENDPOINT does not answer as an S3 endpoint: $err" >&2; exit 1 ;;
+            esac
+          fi
           echo "bucket $SRC_S3_BUCKET not found on source -- tape will carry no blobs" >&2 ;;
         *)
           echo "cannot list bucket $SRC_S3_BUCKET on source: $err" >&2
@@ -289,9 +292,18 @@ capture_tree() {  # capture_tree <label> <src dir> <dest subdir under demo/>
   # restore side drops it straight onto /srv/argus/<tier> without a nested level.
   cp -a "$src/." "$dest/"
   # A link that leads out of the tree names a path on this machine: broken on the
-  # demo host, or pointing at one of its own files. Links inside the tree stay.
-  local link
+  # demo host, or pointing at one of its own files. Links inside the tree stay;
+  # one that spells its target as an absolute path in the source is made relative,
+  # so it leads to the copy.
+  local link target root; root="$(realpath -- "$src")"
   while IFS= read -r -d '' link; do
+    target="$(readlink -- "$link")"
+    if [ "${target#/}" != "$target" ]; then
+      target="$(realpath -m -- "$target")"
+      case "$target" in
+        "$root"/*) ln -sfnr -- "$dest/${target#"$root"/}" "$link" ;;
+      esac
+    fi
     case "$(realpath -m -- "$link" 2>/dev/null)" in
       "$(realpath -- "$dest")"/*) ;;
       *) warn "$label: left out ${link#"$dest"/}, a link to $(readlink -- "$link")"; rm -f -- "$link" ;;

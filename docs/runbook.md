@@ -470,16 +470,21 @@ that still lives there, see §4b). Which hosts:
 | `random_password.minio` | core only | MinIO runs on core alone |
 | `random_password.grafana` | core only | Grafana runs on core alone |
 | `random_password.lens_replay_db` | core and demo | core creates the role, and the demo's lens logs in as it |
+| `random_password.service_token["<service>"]` | demo only | Caddy and the service it names (`lens`, `curator` or `forge`) run on the demo host |
 
-Core re-restores the tape on its way back up — confirm `tape_dump_url` hasn't
-expired first (§5), or you rotate a password and lose the seed data in the same
-apply.
+A rebuilt host reads its tape again on first boot, so check the URL of every host
+the rotation rebuilds before you apply (§5), or you rotate a password and lose
+the seed data in the same apply:
 
-The demo host holds only lens's read-only role, so rotating the three above
-leaves the public site up, and so does refreshing `tape_dump_url`, which only core
-holds. **Refreshing `demo_tape_dump_url` does not**: the demo host carries it in
-`deploy.env`, so an apply that picks up a new one rebuilds that host. That
-is a **public outage**: the demo host gets a new IPv4 (the DNS record updates),
+- **core** (every one but `service_token`): `tape_dump_url` hasn't expired.
+- **demo** (`lens_replay_db`, `service_token`): `demo_tape_dump_url` hasn't
+  expired. With a stale one the demo comes back unseeded.
+
+Rotating `postgres`, `minio` or `grafana` leaves the public site up, and so does
+refreshing `tape_dump_url`, which only core holds. **Three changes do not**, because
+the demo host's `user_data` carries them: rotating `lens_replay_db`, rotating a
+`service_token`, and refreshing `demo_tape_dump_url`. Each one rebuilds the demo
+host, which is a **public outage**: it gets a new IPv4 (the DNS record updates),
 and its `caddy_data` volume goes with it, so Caddy re-issues its certificate on
 the way back up.
 

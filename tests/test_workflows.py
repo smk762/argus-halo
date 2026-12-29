@@ -77,6 +77,8 @@ def test_branch_rules_workflow_checks_prs_and_pushes_to_dev_and_main():
     assert uses.startswith("smk762/argus-ci/.github/workflows/branch-rules.yml@")
 
 
-def test_check_plan_test_is_not_run_twice_in_terraform_workflow():
-    steps = load("terraform.yml")["jobs"]["check"]["steps"]
-    assert not any("check_plan_test.sh" in str(s.get("run", "")) for s in steps)
+def test_the_plan_guard_suite_runs_only_through_pytest():
+    # tests/test_check_plan.py runs check_plan_test.sh, so a step that names it, in any job, is a second run.
+    runs = [str(step.get("run", "")) for job in load("terraform.yml")["jobs"].values() for step in job.get("steps", [])]
+    assert any("pytest -q tests" in run for run in runs)
+    assert not any("check_plan_test.sh" in run for run in runs)

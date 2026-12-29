@@ -1,16 +1,39 @@
-"""stack/demo/compose.yaml and stack/core/compose.yaml, read as text.
+"""stack/demo/compose.yaml and stack/core/compose.yaml: mostly string checks on the lines compose interpolates.
 
-No PyYAML: the validator's environment does not have it, and these assertions
-are string checks on the lines compose interpolates.
+Where a comment or another service's block could satisfy the string, the file is parsed instead.
 """
 import re
 from pathlib import Path
 
+import pytest
+import yaml
+
 REPO = Path(__file__).resolve().parent.parent
+CORE_LOGINS = [("grafana", "GF_SECURITY_ADMIN_PASSWORD"), ("postgres", "POSTGRES_PASSWORD"),
+               ("minio", "MINIO_ROOT_USER"), ("minio", "MINIO_ROOT_PASSWORD")]
 
 
 def _text(rel):
     return (REPO / rel).read_text()
+
+
+def services(text):
+    return yaml.safe_load(text)["services"]
+
+
+def ports_on_every_interface(text):
+    """(service, port) for each published port that does not demand PRIVATE_IP as its host address."""
+    return [(name, port) for name, service in services(text).items() for port in service.get("ports") or []
+            if not str(port).startswith("${PRIVATE_IP:?")]
+
+
+def without_a_required_value(text, wanted):
+    """The (service, key) pairs of `wanted` whose service would still start with that key empty."""
+    def environment(service):
+        env = services(text).get(service, {}).get("environment") or []
+        return env if isinstance(env, dict) else dict(entry.partition("=")[::2] for entry in env)
+    return [(service, key) for service, key in wanted
+            if not str(environment(service).get(key, "")).startswith(f"${{{key}:?")]
 
 
 def listen_addresses(text):
@@ -45,6 +68,18 @@ def test_core_refuses_to_start_without_a_private_address():
     uses = re.findall(r"\$\{?PRIVATE_IP[^}]*\}?", code)
     assert len(uses) == 5  # postgres, qdrant, minio, prometheus, node-exporter
     assert all(use.startswith("${PRIVATE_IP:?") for use in uses), uses
+
+
+def test_core_publishes_only_grafana_beyond_the_private_address():
+    # Grafana is the documented exception: the firewall limits it to admin_ip.
+    assert ports_on_every_interface(_text("stack/core/compose.yaml")) == [
+        ("grafana", "${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}")]
+
+
+@pytest.mark.parametrize("port", ["5432:5432", "0.0.0.0:5432:5432", "${PRIVATE_IP}:5432:5432", "5432"])
+def test_a_port_without_the_private_address_is_noticed(port):
+    text = f'services:\n  postgres:\n    ports: ["{port}"]  # ${{PRIVATE_IP:?set}}:5432:5432\n'
+    assert ports_on_every_interface(text) == [("postgres", port)]
 
 
 def test_forge_does_not_enable_cors():
@@ -91,6 +126,14 @@ def test_grafana_publishes_onto_the_port_it_listens_on():
 
 def test_core_refuses_to_start_with_an_empty_password():
     # Grafana (public, behind the firewall) and MinIO fall back to a well-known login when theirs is empty.
-    text = _text("stack/core/compose.yaml")
-    for key in ("GF_SECURITY_ADMIN_PASSWORD", "POSTGRES_PASSWORD", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD"):
-        assert f"- {key}=${{{key}:?{key} must be set}}\n" in text, key
+    assert without_a_required_value(_text("stack/core/compose.yaml"), CORE_LOGINS) == []
+
+
+@pytest.mark.parametrize("service, line", [
+    ("grafana", "# - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?must be set}"),
+    ("prometheus", "- GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?must be set}"),
+    ("grafana", "- GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD}"),
+])
+def test_a_guard_in_a_comment_or_on_another_service_does_not_count(service, line):
+    text = f"services:\n  {service}:\n    environment:\n      - OTHER=1\n      {line}\n"
+    assert without_a_required_value(text, CORE_LOGINS[:1]) == [("grafana", "GF_SECURITY_ADMIN_PASSWORD")]

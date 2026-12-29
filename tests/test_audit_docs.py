@@ -116,3 +116,19 @@ def test_enforcing_trusted_types_is_a_persons_decision():
     text = (ROOT / "docs/adr/0012-host-the-csp-report-sink-in-halo.md").read_text()
     assert "does not flip enforcement" in text
     assert "GET /api/csp-reports/" in text and "405" in text
+
+
+def test_the_rotation_steps_check_the_tape_of_every_host_they_rebuild():
+    section = (ROOT / "docs/runbook.md").read_text().split("## 7. Rotate secrets", 1)[1].split("\n## ", 1)[0]
+    rebuilds = dict(re.findall(r"^\| `random_password\.(\w+)[^`|]*` \| ([^|]+?) \|", section, re.M))
+    main = (ROOT / "main.tf").read_text()
+    assert set(rebuilds) == set(re.findall(r'^resource "random_password" "(\w+)"', main, re.M))
+    on_demo = {name for name, hosts in rebuilds.items() if "demo" in hosts}
+    assert on_demo == {"lens_replay_db", "service_token"} and rebuilds["lens_replay_db"] == "core and demo"
+    steps = dict(re.findall(r"^- \*\*(core|demo)\*\* (.+?)(?=\n- |\n\n)", section, re.M | re.S))
+    assert "`tape_dump_url`" in steps["core"]
+    assert "`demo_tape_dump_url`" in steps["demo"]
+    outage = " ".join(section[section.index("changes do not**"):].split())
+    assert "**public outage**" in outage
+    for name in on_demo:
+        assert f"`{name}`" in steps["demo"] and f"`{name}`" in outage, name

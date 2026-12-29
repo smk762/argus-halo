@@ -46,6 +46,7 @@ die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v terraform >/dev/null || die "missing dependency: terraform"
 command -v python3   >/dev/null || die "missing dependency: python3"
+command -v curl      >/dev/null || die "missing dependency: curl"
 python3 -c 'import yaml' 2>/dev/null || die "python3 needs pyyaml (pip install pyyaml)"
 
 work="$(mktemp -d)"
