@@ -116,3 +116,14 @@ def test_enforcing_trusted_types_is_a_persons_decision():
     text = (ROOT / "docs/adr/0012-host-the-csp-report-sink-in-halo.md").read_text()
     assert "does not flip enforcement" in text
     assert "GET /api/csp-reports/" in text and "405" in text
+
+
+def test_the_rotation_steps_check_the_tape_of_every_host_they_rebuild():
+    section = (ROOT / "docs/runbook.md").read_text().split("## 7. Rotate secrets", 1)[1].split("\n## ", 1)[0]
+    rebuilds = dict(re.findall(r"^\| `random_password\.(\w+)` \| ([^|]+?) \|", section, re.M))
+    assert rebuilds["lens_replay_db"] == "core and demo"
+    steps = dict(re.findall(r"^- \*\*(core|demo)\*\* (.+?)(?=\n- |\n\n)", section, re.M | re.S))
+    assert "`tape_dump_url`" in steps["core"]
+    assert "`lens_replay_db`" in steps["demo"] and "`demo_tape_dump_url`" in steps["demo"]
+    outage = section[section.index("**Two changes do not**"):]
+    assert "`lens_replay_db`" in outage and "public\noutage" in outage
