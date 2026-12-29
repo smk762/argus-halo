@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-MC = """#!/bin/sh
-echo "mc $*" >> "$FAKE_LOG"
+# printf, not echo: the echo of dash, which is sh on CI, interprets backslashes.
+MC = r"""#!/bin/sh
+printf "mc %s\n" "$*" >> "$FAKE_LOG"
 case "$1 $2" in
-  "alias set") while IFS= read -r line; do echo "stdin $line" >> "$FAKE_LOG"; done ;;
+  "alias set") while IFS= read -r line; do printf "stdin %s\n" "$line" >> "$FAKE_LOG"; done ;;
   "share download") echo "Share: https://r2/x?sig=1" ;;
 esac
 """
