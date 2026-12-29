@@ -57,3 +57,19 @@ def test_a_host_that_never_answers_is_a_failed_check_not_a_crash(pqc, monkeypatc
     pqc.check_edge_live("edge.test", "1.3")
     assert pqc.results == ["FAIL"] * 4
     assert "no answer within" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("body, message", [
+    (b"<html>502 Bad Gateway</html>", "HTTP 502: Bad Gateway"),
+    (b"\xff\xfe", "HTTP 502: Bad Gateway"),
+    (b"[]", "HTTP 502: Bad Gateway"),
+    (b'{"errors": []}', "HTTP 502: Bad Gateway"),
+    (b'{"errors": [{"message": "Invalid token"}]}', "HTTP 502: Invalid token"),
+])
+def test_an_api_error_keeps_its_status_whatever_the_body(pqc, monkeypatch, body, message):
+    def urlopen(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 502, "Bad Gateway", {}, io.BytesIO(body))
+    monkeypatch.setattr(pqc.urllib.request, "urlopen", urlopen)
+    with pytest.raises(RuntimeError) as error:
+        pqc.cf_get("t", "/zones")
+    assert str(error.value) == message

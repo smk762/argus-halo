@@ -63,8 +63,12 @@ def cf_get(token, path):
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.load(r)["result"]
     except urllib.error.HTTPError as e:
-        errors = json.load(e).get("errors") or [{"message": str(e)}]
-        raise RuntimeError(f"HTTP {e.code}: {errors[0].get('message')}") from None
+        # The API answers errors in JSON; an edge or proxy in front of it answers HTML or text.
+        try:
+            message = json.loads(e.read())["errors"][0]["message"]
+        except (ValueError, LookupError, TypeError):
+            message = e.reason
+        raise RuntimeError(f"HTTP {e.code}: {message}") from None
 
 
 def check_zone(token, zone, min_tls):
