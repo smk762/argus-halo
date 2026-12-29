@@ -208,7 +208,7 @@ services:
     # inode reason as the Caddyfile, and restarts this container when it changes.
     # Root inside the container only to own its named volume: no capabilities,
     # a read-only root filesystem, no privilege gain.
-    image: python:3.13.18-alpine3.25
+    image: python:3.15.3-alpine3.25
     restart: unless-stopped
     environment:
       # summary's --origin default: reports about other sites' documents are
