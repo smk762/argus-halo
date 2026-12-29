@@ -294,10 +294,9 @@ capture_tree() {  # capture_tree <label> <src dir> <dest subdir under demo/>
   # A link that leads out of the tree names a path on this machine: broken on the
   # demo host, or pointing at one of its own files. Links inside the tree stay;
   # one that spells its target as an absolute path in the source is made relative,
-  # so it leads to the copy. All of those first: another link may pass through one.
-  local link target root links; root="$(realpath -- "$src")"
-  mapfile -d '' links < <(find "$dest" -type l -print0)
-  for link in "${links[@]}"; do
+  # so it leads to the copy.
+  local link target root; root="$(realpath -- "$src")"
+  while IFS= read -r -d '' link; do
     target="$(readlink -- "$link")"
     if [ "${target#/}" != "$target" ]; then
       target="$(realpath -m -- "$target")"
@@ -305,13 +304,11 @@ capture_tree() {  # capture_tree <label> <src dir> <dest subdir under demo/>
         "$root"/*) ln -sfnr -- "$dest/${target#"$root"/}" "$link" ;;
       esac
     fi
-  done
-  for link in "${links[@]}"; do
     case "$(realpath -m -- "$link" 2>/dev/null)" in
       "$(realpath -- "$dest")"/*) ;;
       *) warn "$label: left out ${link#"$dest"/}, a link to $(readlink -- "$link")"; rm -f -- "$link" ;;
     esac
-  done
+  done < <(find "$dest" -type l -print0)
   local n; n="$(find "$dest" -type f | wc -l | tr -d ' ')"
   demo_files=$((demo_files + n))
   say "  captured $label ($n files)  <-  $src"

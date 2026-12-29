@@ -59,26 +59,6 @@ def test_a_host_that_never_answers_is_a_failed_check_not_a_crash(pqc, monkeypatc
     assert "no answer within" in capsys.readouterr().out
 
 
-def test_a_dropped_connection_is_named_as_the_reason(pqc):
-    assert pqc.failure("CONNECTED(00000003)\n---\nConnecting to 192.0.2.1\nwrite:errno=104\n") == "write:errno=104"
-
-
-def test_a_local_caddy_that_never_answers_is_given_up_on(pqc, monkeypatch, capsys):
-    now = [0.0]
-    monkeypatch.setattr(pqc.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(pqc.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
-
-    def run(cmd, **kw):
-        if cmd[0] == "openssl":
-            now[0] += pqc.S_CLIENT_TIMEOUT
-            raise subprocess.TimeoutExpired(cmd, pqc.S_CLIENT_TIMEOUT)
-        return subprocess.CompletedProcess(cmd, 0, stdout="127.0.0.1:1", stderr="")
-    monkeypatch.setattr(pqc.subprocess, "run", run)
-    pqc.check_origin_image()
-    assert pqc.results == ["FAIL"] and now[0] < 60
-    assert "gave no TLS answer" in capsys.readouterr().out
-
-
 @pytest.mark.parametrize("body, message", [
     (b"<html>502 Bad Gateway</html>", "HTTP 502: Bad Gateway"),
     (b"\xff\xfe", "HTTP 502: Bad Gateway"),

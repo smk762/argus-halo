@@ -43,7 +43,6 @@ MODERN_CIPHERS = {
 }
 OPENSSL_VERSION_FLAG = {"1.0": "-tls1", "1.1": "-tls1_1", "1.2": "-tls1_2", "1.3": "-tls1_3"}
 S_CLIENT_TIMEOUT = 20
-ORIGIN_START_TIMEOUT = 30  # for the locally booted Caddy to complete a handshake
 # What s_client prints when the other end turned the handshake down, as opposed to never answering it.
 TLS_REFUSAL = re.compile(r"alert (?:protocol version|handshake failure|insufficient security)|unsupported protocol", re.I)
 
@@ -137,7 +136,7 @@ def s_client(host, port, *flags, servername=None):
 def failure(out):
     """The line of s_client's output that says why it failed."""
     lines = [line.strip() for line in out.splitlines() if line.strip()]
-    return next((line for line in lines if ":error:" in line), lines[-1] if lines else "no output")
+    return next((line for line in lines if ":error:" in line), lines[0] if lines else "no output")
 
 
 def check_edge_live(host, min_tls):
@@ -195,10 +194,10 @@ def check_origin_image():
                 capture_output=True, text=True, check=True, timeout=180).stdout.strip()
             port = subprocess.run(["docker", "port", cid, "8443/tcp"], capture_output=True,
                                   text=True, check=True, timeout=20).stdout.split(":")[-1].strip()
-            deadline = time.monotonic() + ORIGIN_START_TIMEOUT
-            while True:
+            rc, out = 1, ""
+            for _ in range(30):
                 rc, out = s_client("127.0.0.1", port, "-tls1_3", "-groups", PQ_GROUP, servername="localhost")
-                if rc == 0 or time.monotonic() >= deadline:
+                if rc == 0:
                     break
                 time.sleep(1)
             go = subprocess.run(["docker", "exec", cid, "caddy", "build-info"],
@@ -207,8 +206,7 @@ def check_origin_image():
             if rc == 0:
                 report("ok", f"{PQ_GROUP} handshake", f"pinned Caddy accepts it (built with {go})")
             else:
-                what = "refused it" if TLS_REFUSAL.search(out) else "gave no TLS answer"
-                report("FAIL", f"{PQ_GROUP} handshake", f"pinned Caddy {what} (built with {go}): {failure(out)}")
+                report("FAIL", f"{PQ_GROUP} handshake", f"pinned Caddy refused (built with {go})")
         finally:
             if cid:
                 subprocess.run(["docker", "rm", "-f", cid], capture_output=True, timeout=20)

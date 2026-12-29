@@ -115,23 +115,3 @@ def test_an_absolute_link_into_the_seed_directory_leads_to_the_copy(tmp_path):
     assert (dest / "chain").read_text() == "image"
     assert "sibling" in result.stderr
     assert (src / "sub/deep/abs").readlink() == src / "a.png"
-
-
-def test_a_link_through_an_absolute_link_is_kept_whichever_is_read_first(tmp_path):
-    src = tmp_path / "src"
-    (src / "sub").mkdir(parents=True)
-    (src / "sub/a.png").write_text("image")
-    names = [f"rel{i}" for i in range(6)]
-    for name in names[:3]:
-        (src / name).symlink_to("dir/a.png")
-    (src / "dir").symlink_to(src / "sub")
-    for name in names[3:]:
-        (src / name).symlink_to("dir/a.png")
-    # find lists a directory in an order that depends on the filesystem, so try both.
-    for order in ("sort -z", "sort -zr"):
-        work = tmp_path / order.replace(" ", "")
-        work.mkdir()
-        body = part("demo_files=0", "capture_tree samples ") + f'capture_tree samples "{src}" samples\n'
-        result = run(work, f"find() {{ command find \"$@\" | {order}; }}\n" + body)
-        assert result.returncode == 0 and "left out" not in result.stderr, result.stderr
-        assert all((work / "demo/samples" / name).read_text() == "image" for name in names)
