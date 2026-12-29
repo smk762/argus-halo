@@ -253,6 +253,14 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/
     else
       case "$err" in
         *[Bb]"ucket"*"does not exist"*)
+          # mc says this of any server that answers 404, such as another service on
+          # that port. Listing the buckets tells: S3 lists them or denies access.
+          if ! err="$(mc ls src 2>&1 >/dev/null)"; then
+            case "$err" in
+              *"Access Denied"*) ;;
+              *) echo "$SRC_S3_ENDPOINT does not answer as an S3 endpoint: $err" >&2; exit 1 ;;
+            esac
+          fi
           echo "bucket $SRC_S3_BUCKET not found on source -- tape will carry no blobs" >&2 ;;
         *)
           echo "cannot list bucket $SRC_S3_BUCKET on source: $err" >&2

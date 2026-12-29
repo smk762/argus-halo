@@ -18,8 +18,8 @@ die()  { echo "error: $*" >&2; exit 1; }
 
 MC = """#!/bin/sh
 echo "mc $*" >> "$FAKE_LOG"
-if [ "$*" = "ls src" ] && [ -n "$FAKE_NO_BUCKET_LIST" ]; then
-  echo "mc: <ERROR> Unable to list folder. Access Denied." >&2
+if [ "$*" = "ls src" ] && [ -n "$FAKE_LS_ALL_ERROR" ]; then
+  echo "mc: <ERROR> Unable to list folder. $FAKE_LS_ALL_ERROR" >&2
   exit 1
 fi
 if [ "$1 $2" = "ls src/tape" ] && [ -n "$FAKE_LS_ERROR" ]; then
@@ -57,7 +57,7 @@ def part(start, end=None):
     return text[i:] if end is None else text[i:text.index(end, i)]
 
 
-def mirror(tmp_path, ls_error="", bucket="tape", may_list_buckets=True):
+def mirror(tmp_path, ls_error="", bucket="tape", ls_all_error=""):
     body = SCRIPT.read_text()
     body = body[body.index('say "mirror blobs'):]
     body = body[body.index("-ec '") + len("-ec '"):]
@@ -67,7 +67,7 @@ def mirror(tmp_path, ls_error="", bucket="tape", may_list_buckets=True):
     log = tmp_path / "calls.log"
     log.touch()
     env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "FAKE_LOG": str(log), "FAKE_LS_ERROR": ls_error,
-           "FAKE_NO_BUCKET_LIST": "" if may_list_buckets else "1",
+           "FAKE_LS_ALL_ERROR": ls_all_error,
            "SRC_S3_ENDPOINT": "http://s3", "SRC_S3_ACCESS_KEY": "k", "SRC_S3_SECRET_KEY": "s", "SRC_S3_BUCKET": bucket}
     result = subprocess.run(["sh", "-ec", body], env=env, capture_output=True, text=True, timeout=30)
     return result, "mc mirror" in log.read_text()
@@ -93,15 +93,23 @@ def test_a_listed_bucket_is_mirrored(tmp_path):
     assert result.returncode == 0 and mirrored, result.stderr
 
 
-def test_a_missing_bucket_is_a_tape_without_blobs(tmp_path):
-    result, mirrored = mirror(tmp_path, "Bucket `tape` does not exist.")
+@pytest.mark.parametrize("ls_all_error", ["", "Access Denied."])
+def test_a_missing_bucket_is_a_tape_without_blobs(tmp_path, ls_all_error):
+    result, mirrored = mirror(tmp_path, "Bucket `tape` does not exist.", ls_all_error=ls_all_error)
     assert result.returncode == 0 and not mirrored
     assert "not found on source" in result.stderr
 
 
 def test_credentials_that_may_not_list_buckets_still_mirror_theirs(tmp_path):
-    result, mirrored = mirror(tmp_path, may_list_buckets=False)
+    result, mirrored = mirror(tmp_path, ls_all_error="Access Denied.")
     assert result.returncode == 0 and mirrored, result.stderr
+
+
+def test_a_server_that_is_not_s3_is_not_a_missing_bucket(tmp_path):
+    # mc reads any 404 as a missing bucket, so a wrong port would pack a tape without blobs.
+    result, mirrored = mirror(tmp_path, "Bucket `tape` does not exist.", ls_all_error="XML syntax error on line 11")
+    assert result.returncode != 0 and not mirrored
+    assert "does not answer as an S3 endpoint" in result.stderr and "not found" not in result.stderr
 
 
 @pytest.mark.parametrize("error", ["Access Denied.", "read tcp: connection reset by peer",
