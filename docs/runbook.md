@@ -470,21 +470,23 @@ that still lives there, see §4b). Which hosts:
 | `random_password.minio` | core only | MinIO runs on core alone |
 | `random_password.grafana` | core only | Grafana runs on core alone |
 | `random_password.lens_replay_db` | core and demo | core creates the role, and the demo's lens logs in as it |
+| `random_password.service_token["<service>"]` | demo only | Caddy and the service it names (`lens`, `curator` or `forge`) run on the demo host |
 
 A rebuilt host reads its tape again on first boot, so check the URL of every host
 the rotation rebuilds before you apply (§5), or you rotate a password and lose
 the seed data in the same apply:
 
-- **core** (all four): `tape_dump_url` hasn't expired.
-- **demo** (`lens_replay_db`): `demo_tape_dump_url` hasn't expired either. With a
-  stale one the demo comes back unseeded.
+- **core** (every one but `service_token`): `tape_dump_url` hasn't expired.
+- **demo** (`lens_replay_db`, `service_token`): `demo_tape_dump_url` hasn't
+  expired. With a stale one the demo comes back unseeded.
 
 Rotating `postgres`, `minio` or `grafana` leaves the public site up, and so does
-refreshing `tape_dump_url`, which only core holds. **Two changes do not**, because
-the demo host's `user_data` carries them: rotating `lens_replay_db`, and refreshing
-`demo_tape_dump_url`. Either one rebuilds the demo host, which is a **public
-outage**: it gets a new IPv4 (the DNS record updates), and its `caddy_data` volume
-goes with it, so Caddy re-issues its certificate on the way back up.
+refreshing `tape_dump_url`, which only core holds. **Three changes do not**, because
+the demo host's `user_data` carries them: rotating `lens_replay_db`, rotating a
+`service_token`, and refreshing `demo_tape_dump_url`. Each one rebuilds the demo
+host, which is a **public outage**: it gets a new IPv4 (the DNS record updates),
+and its `caddy_data` volume goes with it, so Caddy re-issues its certificate on
+the way back up.
 
 For the Hetzner/Cloudflare API tokens, rotate at the provider and update the
 workspace variable.
