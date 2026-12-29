@@ -42,6 +42,9 @@ MODERN_CIPHERS = {
     "ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-RSA-CHACHA20-POLY1305",
 }
 OPENSSL_VERSION_FLAG = {"1.0": "-tls1", "1.1": "-tls1_1", "1.2": "-tls1_2", "1.3": "-tls1_3"}
+S_CLIENT_TIMEOUT = 20
+# What s_client prints when the other end turned the handshake down, as opposed to never answering it.
+TLS_REFUSAL = re.compile(r"alert (?:protocol version|handshake failure|insufficient security)|unsupported protocol", re.I)
 
 results = []
 
@@ -119,8 +122,17 @@ def check_zone(token, zone, min_tls):
 
 def s_client(host, port, *flags, servername=None):
     cmd = ["openssl", "s_client", "-connect", f"{host}:{port}", "-servername", servername or host, *flags]
-    p = subprocess.run(cmd, input=b"", capture_output=True, timeout=20)
+    try:
+        p = subprocess.run(cmd, input=b"", capture_output=True, timeout=S_CLIENT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return 1, f"no answer within {S_CLIENT_TIMEOUT}s"
     return p.returncode, (p.stdout + p.stderr).decode(errors="replace")
+
+
+def failure(out):
+    """The line of s_client's output that says why it failed."""
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    return next((line for line in lines if ":error:" in line), lines[0] if lines else "no output")
 
 
 def check_edge_live(host, min_tls):
@@ -129,15 +141,21 @@ def check_edge_live(host, min_tls):
     if rc == 0:
         report("ok", f"{PQ_GROUP} handshake", "edge negotiated hybrid PQ key agreement")
     else:
-        report("FAIL", f"{PQ_GROUP} handshake", out.strip().splitlines()[-1] if out.strip() else f"rc={rc}")
+        what = "edge refused it" if TLS_REFUSAL.search(out) else "no TLS answer"
+        report("FAIL", f"{PQ_GROUP} handshake", f"{what}: {failure(out)}")
     for version, flag in OPENSSL_VERSION_FLAG.items():
         if float(version) >= float(min_tls):
             continue
         rc, out = s_client(host, 443, flag)
         if "unknown option" in out.lower() or "no protocols available" in out.lower():
             report("skip", f"TLS {version} refused", "local OpenSSL cannot offer it")
+        elif rc == 0:
+            report("FAIL", f"TLS {version} refused", "edge accepted it")
+        elif TLS_REFUSAL.search(out):
+            report("ok", f"TLS {version} refused")
         else:
-            report("ok" if rc != 0 else "FAIL", f"TLS {version} refused", "" if rc != 0 else "edge accepted it")
+            # A DNS, connect or timeout failure says nothing about what the edge accepts.
+            report("FAIL", f"TLS {version} refused", f"not shown, no TLS answer: {failure(out)}")
 
 
 def caddy_pin():
