@@ -10,7 +10,7 @@ STACK = Path(__file__).resolve().parent.parent / "stack"
 TIERS = ("core", "demo")
 
 IPTABLES = """#!/usr/bin/env bash
-echo "iptables $*" >> "$FAKE_LOG"
+echo "${0##*/} $*" >> "$FAKE_LOG"
 case " $* " in *" -C "*) [ "$RULE_EXISTS" = 1 ] ;; esac
 """
 
@@ -19,7 +19,8 @@ def install(tmp_path):
     """Run the guard with /etc/systemd/system moved under tmp_path; return the unit it wrote and the calls it made."""
     log = tmp_path / "calls.log"
     log.touch()
-    for name, body in (("systemctl", '#!/usr/bin/env bash\necho "systemctl $*" >> "$FAKE_LOG"\n'), ("iptables", IPTABLES)):
+    for name, body in (("systemctl", '#!/usr/bin/env bash\necho "systemctl $*" >> "$FAKE_LOG"\n'),
+                       ("iptables", IPTABLES), ("ip6tables", IPTABLES)):
         (tmp_path / name).write_text(body)
         (tmp_path / name).chmod(0o755)
     text = (STACK / "core/metadata-guard.sh").read_text().replace("/etc/systemd/system", str(tmp_path))
@@ -53,6 +54,7 @@ def test_the_rule_drops_the_metadata_address_and_is_added_once(tmp_path, exists,
     for command in re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", unit, re.M):
         subprocess.run(["sh", "-c", command], env={**env, "RULE_EXISTS": exists}, check=True, timeout=30)
     # Containers on a bridge arrive through PREROUTING; one on the host's network sends through OUTPUT, as root does.
-    for rule in ("-t raw -I PREROUTING -d 169.254.169.254 -j DROP",
-                 "-t raw -I OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j DROP"):
+    for rule in ("iptables -w -t raw -I PREROUTING -d 169.254.169.254 -j DROP",
+                 "iptables -w -t raw -I OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j DROP",
+                 "ip6tables -w -t raw -I OUTPUT -d fe80::a9fe:a9fe -p tcp -m owner ! --uid-owner 0 -j DROP"):
         assert sum(rule in ln for ln in log.read_text().splitlines()) == added

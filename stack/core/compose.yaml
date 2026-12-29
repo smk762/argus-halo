@@ -86,6 +86,8 @@ services:
     # The image's own user, stated: metadata-guard.sh keeps every host-network
     # process but root away from the metadata service, which serves the secrets.
     user: "65534:65534"
+    # /host carries the host's setuid-root files, which must not make it root.
+    security_opt: ["no-new-privileges:true"]
     pid: host
     command:
       - "--path.rootfs=/host"
