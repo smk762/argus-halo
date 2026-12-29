@@ -61,6 +61,12 @@ def test_pages_checks_out_the_commit_it_was_triggered_for():
     assert checkouts and all("ref" not in (s.get("with") or {}) for s in checkouts)
 
 
+def test_a_skipped_plan_emits_a_warning_annotation():
+    steps = load("terraform.yml")["jobs"]["plan"]["steps"]
+    guard = next(s for s in steps if s.get("id") == "guard")
+    assert "::warning" in guard["run"]
+
+
 def test_branch_rules_workflow_checks_prs_and_pushes_to_dev_and_main():
     doc = load("branch-rules.yml")
     triggers = doc.get("on", doc.get(True))
