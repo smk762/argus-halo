@@ -36,8 +36,17 @@ def test_both_tiers_ship_the_same_guard():
 @pytest.mark.parametrize("tier", TIERS)
 def test_the_guard_runs_before_any_container_starts(tier):
     code = [ln.strip() for ln in (STACK / tier / "apply.sh").read_text().splitlines()]
-    up = next(i for i, ln in enumerate(code) if ln.startswith("docker compose") and " up " in ln)
-    assert code.index("./metadata-guard.sh") < up
+    first = next(i for i, ln in enumerate(code)
+                 if re.match(r"docker (run|compose\b.* (run|up))\b", ln))  # core checks its prometheus.yml in one
+    assert code.index("./metadata-guard.sh") < first
+
+
+@pytest.mark.parametrize("tier", TIERS)
+def test_no_script_starts_a_container_on_the_hosts_network(tier):
+    # The guard lets root through there, and most images run as root.
+    for script in (STACK / tier).glob("*.sh"):
+        code = "\n".join(ln for ln in script.read_text().splitlines() if not ln.lstrip().startswith("#"))
+        assert not re.search(r"--net(work)?[ =]host\b", code), script.name
 
 
 def test_the_unit_runs_before_docker_on_every_boot(tmp_path):

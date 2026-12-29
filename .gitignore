@@ -4,6 +4,8 @@
 # Never commit these. Credentials live in HCP Terraform workspace variables.
 # make tape writes the presigned tape URLs here.
 tape-urls.env
+# ...and the archives here: a full dump of the stores.
+*.tar.zst
 *.tfvars
 !*.tfvars.example
 *.tfstate

@@ -268,7 +268,8 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e MC_CONFIG_DIR=/tmp/
   -e SRC_S3_ENDPOINT -e SRC_S3_ACCESS_KEY -e SRC_S3_SECRET_KEY -e SRC_S3_BUCKET \
   -v "$work/blobs:/blobs" --entrypoint sh "$MC_IMAGE" -ec '
     [ -n "${SRC_S3_BUCKET:-}" ] || { echo "SRC_S3_BUCKET is empty -- refusing to mirror all buckets" >&2; exit 1; }
-    mc alias set src "$SRC_S3_ENDPOINT" "$SRC_S3_ACCESS_KEY" "$SRC_S3_SECRET_KEY" >/dev/null
+    # The keys go in on stdin: the argv of mc is readable in /proc.
+    printf "%s\n" "$SRC_S3_ACCESS_KEY" "$SRC_S3_SECRET_KEY" | mc alias set src "$SRC_S3_ENDPOINT" >/dev/null
     # Ask for the bucket itself, not the list of buckets, which credentials scoped
     # to one bucket may not read. Only a bucket that does not exist means "no
     # blobs". Any other failure (access denied, a dropped connection, a key that
@@ -465,7 +466,7 @@ docker run --rm \
   -v "$(abspath "$OUT"):/tape.tar.zst:ro" -v "$(abspath "$DEMO_OUT"):/demo-tape.tar.zst:ro" \
   --entrypoint sh "$MC_IMAGE" -ec '
     [ -n "${R2_BUCKET:-}" ] || { echo "R2_BUCKET is empty -- refusing to upload without a bucket" >&2; exit 1; }
-    mc alias set r2 "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
+    printf "%s\n" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" | mc alias set r2 "$R2_ENDPOINT" >/dev/null
     mc mb --ignore-existing "r2/$R2_BUCKET" >/dev/null
     publish() {  # publish <archive> <workspace variable>
       mc cp "/$1" "r2/$R2_BUCKET/$1" >&2
