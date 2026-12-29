@@ -436,7 +436,8 @@ terraform destroy -exclude=cloudflare_r2_bucket.tape
 docker run --rm -e R2_ACCOUNT_ID -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY \
   -e BUCKET="$(terraform output -raw tape_bucket)" -e MC_CONFIG_DIR=/tmp/.mc \
   --entrypoint sh pgsty/mc:RELEASE.2026-11-12T00-00-00Z -ec '
-    mc alias set r2 "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
+    printf "%s\n" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" |
+      mc alias set r2 "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" >/dev/null
     mc rm --recursive --force "r2/$BUCKET"
   '
 terraform destroy

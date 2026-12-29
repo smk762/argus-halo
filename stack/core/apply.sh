@@ -21,6 +21,10 @@ set +a
 # warning below. Refuse before anything is written.
 : "${PRIVATE_IP:?is unset or empty -- prometheus.yml would get an empty scrape target}"
 : "${DEMO_PRIVATE_IP:?is unset or empty -- prometheus.yml would get an empty scrape target}"
+# Before any container starts: they must not read this host's secrets from the
+# metadata service.
+./metadata-guard.sh
+
 tmp_prom="$(mktemp /opt/argus/prometheus.yml.XXXXXX)"
 trap 'rm -f "$tmp_prom"' EXIT
 envsubst '$PRIVATE_IP $DEMO_PRIVATE_IP' < prometheus.yml.tpl > "$tmp_prom"
@@ -40,10 +44,6 @@ docker compose -p argus -f compose.yaml run --rm --no-deps -T \
 cat "$tmp_prom" > /opt/argus/prometheus.yml
 rm -f "$tmp_prom"
 trap - EXIT
-
-# Before any container starts: they must not read this host's secrets from the
-# metadata service.
-./metadata-guard.sh
 
 mkdir -p /opt/argus/data/postgres /opt/argus/data/qdrant /opt/argus/data/minio
 

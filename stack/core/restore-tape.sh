@@ -188,14 +188,16 @@ done
 # --- blobs (MinIO) ---
 # Always ensure the bucket exists (even for a blob-less tape, so the first
 # cortex write doesn't hit NoSuchBucket), then mirror the archived objects
-# into it via the mc image (no host client to install); --network host
-# reaches the private-IP endpoint. An empty blobs/ makes the mirror a no-op.
+# into it via the mc image (no host client to install). An empty blobs/ makes
+# the mirror a no-op. That image runs as root, which metadata-guard.sh lets
+# through on the host's network, so it joins the stack's own network instead.
+# mc reads the keys on stdin: its argv is readable in /proc.
 wait_for minio curl -fsS "http://$PRIVATE_IP:9000/minio/health/ready"
 echo "restoring minio blobs into $S3_BUCKET"
-docker run --rm --network host -v /opt/argus/tape/blobs:/blobs:ro \
-  -e PRIVATE_IP -e S3_BUCKET -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
+docker run --rm --network argus_default -v /opt/argus/tape/blobs:/blobs:ro \
+  -e S3_BUCKET -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD \
   --entrypoint sh pgsty/mc:RELEASE.2026-11-12T00-00-00Z -ec '
-    mc alias set core "http://$PRIVATE_IP:9000" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+    printf "%s\n" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" | mc alias set core http://minio:9000 >/dev/null
     mc mb --ignore-existing "core/$S3_BUCKET" >/dev/null
     mc mirror --overwrite /blobs "core/$S3_BUCKET"
   '
