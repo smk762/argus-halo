@@ -39,6 +39,6 @@ check "demo_tape_url_fresh" {
 
   assert {
     condition     = nonsensitive(var.tape_dump_url == "" || var.demo_tape_dump_url != "")
-    error_message = "tape_dump_url is set and demo_tape_dump_url is not: core would be restored and the demo host left unseeded. make tape prints both."
+    error_message = "tape_dump_url is set and demo_tape_dump_url is not: core would be restored and the demo host left unseeded. make tape writes both."
   }
 }

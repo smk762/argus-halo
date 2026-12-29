@@ -33,6 +33,8 @@ bump may break things.
 
 ### Fixed
 
+- `make tape` no longer prints the presigned tape URLs. It writes them to `tape-urls.env` (`URLS_OUT`), mode 0600. It
+  also keeps the source database's password off the `pg_dump` and `psql` command lines.
 - Containers on both hosts can no longer read `user_data`, which carries the host's secrets, from the metadata service.
 - Core's compose file refuses to start when `PRIVATE_IP` is unset, instead of publishing the stores on every interface.
   It also refuses an empty Postgres, MinIO or Grafana password.

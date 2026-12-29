@@ -68,15 +68,17 @@
 #     TAPE_QDRANT_MINOR  minor the restore side runs (default: read from the pin)
 #
 # Upload to R2 is opt-in: set the R2_* block and both archives are copied to the
-# bucket and a presigned URL is printed for each, for the tape_dump_url and
-# demo_tape_dump_url workspace variables. Without it, the build stops at the local
-# archives and tells you the next step.
+# bucket and a presigned URL for each is written to URLS_OUT (mode 0600), for the
+# tape_dump_url and demo_tape_dump_url workspace variables. The URLs are bearer
+# credentials, so they are never printed. Without the block, the build stops at
+# the local archives and tells you the next step.
 #
 #     R2_ACCOUNT_ID          Cloudflare account id (or set R2_ENDPOINT directly)
 #     R2_ACCESS_KEY_ID       R2 S3 API token
 #     R2_SECRET_ACCESS_KEY   R2 S3 API token secret
 #     R2_BUCKET              defaults to the terraform `tape_bucket` output (aborts if unreadable)
 #     R2_URL_EXPIRY          presign lifetime, default 168h (7d, R2's max)
+#     URLS_OUT               tape-urls.env beside OUT; delete it once the variables are set
 #
 # Deliberately dependency-light: pg_dump, curl, jq, tar+zstd on the host, and
 # Docker for the MinIO client (the pgsty/mc image, so there's no `mc` to install).
@@ -435,6 +437,11 @@ R2_URL_EXPIRY="${R2_URL_EXPIRY:-168h}"
 say "upload  ->  $R2_ENDPOINT/$R2_BUCKET/{tape,demo-tape}.tar.zst"
 abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; }
 export R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_URL_EXPIRY
+# The container writes the URLs, and nothing else, to stdout. Remove an old file
+# first: umask does not narrow the mode of one that exists.
+URLS_OUT="${URLS_OUT:-$(dirname "$OUT")/tape-urls.env}"
+rm -f "$URLS_OUT"
+(umask 077 && : > "$URLS_OUT")
 docker run --rm \
   -e R2_ENDPOINT -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY -e R2_BUCKET -e R2_URL_EXPIRY \
   -v "$(abspath "$OUT"):/tape.tar.zst:ro" -v "$(abspath "$DEMO_OUT"):/demo-tape.tar.zst:ro" \
@@ -443,24 +450,24 @@ docker run --rm \
     mc alias set r2 "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
     mc mb --ignore-existing "r2/$R2_BUCKET" >/dev/null
     publish() {  # publish <archive> <workspace variable>
-      mc cp "/$1" "r2/$R2_BUCKET/$1"
+      mc cp "/$1" "r2/$R2_BUCKET/$1" >&2
       # Capture then require a non-empty URL: set -e aborts if mc share fails, and
       # the emptiness check catches a parse miss (an mc output-format change) so a
-      # broken publish fails loudly instead of printing nothing and exiting 0.
+      # broken publish fails loudly instead of writing nothing and exiting 0. The
+      # output itself is not shown: it may hold the URL in the new format.
       raw="$(mc share download --expire="$R2_URL_EXPIRY" "r2/$R2_BUCKET/$1")"
       # Shell only: the mc image has no sed, grep or awk.
       url="$(printf "%s\n" "$raw" | while IFS= read -r line; do
         case "$line" in "Share: "*) printf "%s\n" "${line#Share: }" ;; esac
       done)"
       if [ -z "$url" ]; then
-        echo "could not parse a presigned URL from mc share output:" >&2
-        printf "%s\n" "$raw" >&2
+        echo "could not find the presigned URL for $1 in the output of mc share download" >&2
         exit 1
       fi
-      echo
-      echo "Set this as the $2 workspace variable (expires in $R2_URL_EXPIRY):"
-      printf "%s\n" "$url"
+      printf "%s=%s\n" "$2" "$url"
     }
     publish tape.tar.zst tape_dump_url
     publish demo-tape.tar.zst demo_tape_dump_url
-  '
+  ' > "$URLS_OUT" || { rm -f "$URLS_OUT"; die "the upload to R2 failed; no URLs were written"; }
+say "uploaded -- the presigned URLs are in $URLS_OUT (readable by you alone, valid for $R2_URL_EXPIRY)"
+say "set its two values as the tape_dump_url and demo_tape_dump_url workspace variables, marked sensitive, then delete it"

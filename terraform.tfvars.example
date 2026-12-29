@@ -17,5 +17,5 @@ domain = "stack.example.com"
 tape_dump_url = ""
 
 # The same for the demo host's seed: a separate archive, so that the public host
-# never holds a URL for core's stores. `make tape` prints both.
+# never holds a URL for core's stores. `make tape` writes both to tape-urls.env.
 demo_tape_dump_url = ""
