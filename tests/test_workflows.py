@@ -65,3 +65,18 @@ def test_a_skipped_plan_emits_a_warning_annotation():
     steps = load("terraform.yml")["jobs"]["plan"]["steps"]
     guard = next(s for s in steps if s.get("id") == "guard")
     assert "::warning" in guard["run"]
+
+
+def test_branch_rules_workflow_checks_prs_and_pushes_to_dev_and_main():
+    doc = load("branch-rules.yml")
+    triggers = doc.get("on", doc.get(True))
+    assert set(triggers["pull_request"]["branches"]) >= {"dev", "main"}
+    assert "edited" in triggers["pull_request"]["types"]
+    assert set(triggers["push"]["branches"]) >= {"dev", "main"}
+    uses = doc["jobs"]["branch-rules"]["uses"]
+    assert uses.startswith("smk762/argus-ci/.github/workflows/branch-rules.yml@")
+
+
+def test_check_plan_test_is_not_run_twice_in_terraform_workflow():
+    steps = load("terraform.yml")["jobs"]["check"]["steps"]
+    assert not any("check_plan_test.sh" in str(s.get("run", "")) for s in steps)
