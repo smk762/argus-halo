@@ -13,7 +13,8 @@ that reads core's stores.
    `source` won't survive `make`); see the header of
    [scripts/build-tape.sh](../scripts/build-tape.sh).
 3. Upload to the R2 bucket this repo creates. `make tape` does this for you when
-   the `R2_*` env is set (and prints a presigned URL for each archive); otherwise
+   the `R2_*` env is set (and writes a presigned URL for each archive to
+   `tape-urls.env`, readable by you alone); otherwise
    it stops at the local archives and tells you the manual step.
 4. Set `tape_dump_url` and `demo_tape_dump_url` to those presigned URLs. `plan`
    warns when only the first is set, and refuses the same object for both, or core's `tape.tar.zst` as the demo's. Core restores on first boot via

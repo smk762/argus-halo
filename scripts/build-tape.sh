@@ -38,6 +38,7 @@
 # Override any individual value:
 #
 #     SRC_PG_URL         postgresql://argus:argus@localhost:5432/argus
+#                        (its password reaches pg_dump and psql as PGPASSWORD, not in their arguments)
 #     SRC_QDRANT_URL     http://localhost:6333
 #     SRC_S3_ENDPOINT    http://localhost:9000
 #     SRC_S3_ACCESS_KEY  minioadmin
@@ -67,15 +68,17 @@
 #     TAPE_QDRANT_MINOR  minor the restore side runs (default: read from the pin)
 #
 # Upload to R2 is opt-in: set the R2_* block and both archives are copied to the
-# bucket and a presigned URL is printed for each, for the tape_dump_url and
-# demo_tape_dump_url workspace variables. Without it, the build stops at the local
-# archives and tells you the next step.
+# bucket and a presigned URL for each is written to URLS_OUT (mode 0600), for the
+# tape_dump_url and demo_tape_dump_url workspace variables. The URLs are bearer
+# credentials, so they are never printed. Without the block, the build stops at
+# the local archives and tells you the next step.
 #
 #     R2_ACCOUNT_ID          Cloudflare account id (or set R2_ENDPOINT directly)
 #     R2_ACCESS_KEY_ID       R2 S3 API token
 #     R2_SECRET_ACCESS_KEY   R2 S3 API token secret
 #     R2_BUCKET              defaults to the terraform `tape_bucket` output (aborts if unreadable)
 #     R2_URL_EXPIRY          presign lifetime, default 168h (7d, R2's max)
+#     URLS_OUT               tape-urls.env beside OUT; delete it once the variables are set
 #
 # Deliberately dependency-light: pg_dump, curl, jq, tar+zstd on the host, and
 # Docker for the MinIO client (the pgsty/mc image, so there's no `mc` to install).
@@ -188,6 +191,28 @@ mkdir -p "$work/qdrant" "$work/blobs"
 # restore) replays cleanly instead of erroring on existing tables / doubling
 # rows. Restore runs it under `psql -v ON_ERROR_STOP=1`, so a genuine failure
 # aborts loudly rather than being silently recorded as a successful seed.
+# Any local user can read a command line, so the password leaves the URL here and
+# travels in the environment, which libpq reads. A password spelled any other way
+# is refused rather than passed on.
+if [[ "$SRC_PG_URL" =~ (^|[?\&[:space:]])password[[:space:]]*= ]]; then
+  die "SRC_PG_URL carries a password= parameter, which would show on pg_dump's command line.
+       Write it as postgresql://user:password@host/db, or set PGPASSWORD instead."
+fi
+if [[ "$SRC_PG_URL" =~ ^(postgres(ql)?://[^/@:]*):([^/@]*)@(.*)$ ]]; then
+  SRC_PG_URL="${BASH_REMATCH[1]}@${BASH_REMATCH[4]}"
+  pg_password="${BASH_REMATCH[3]//\\/\\\\}"
+  if [ -n "$pg_password" ]; then
+    # %XX is the URL's escape; printf's is \xXX.
+    printf -v PGPASSWORD '%b' "${pg_password//%/\\x}"
+    export PGPASSWORD
+  fi
+fi
+# An unescaped / or @ ends the password early, and libpq reads the rest as the
+# host. Refuse it here, or the rest shows in the line below and in pg_dump's arguments.
+if [[ "$SRC_PG_URL" =~ ^postgres(ql)?://[^/?@]*(@.*|[/?].*)@ ]]; then
+  die "SRC_PG_URL has an @ where none belongs, so its password can't be told from its host.
+       Percent-encode the password (/ is %2F, @ is %40), and any @ after the host."
+fi
 # Redact any user:pass@ before echoing the URL so a real password never hits the log.
 say "pg_dump lineage  <-  $(printf '%s' "$SRC_PG_URL" | sed -E 's#://[^@/]+@#://***@#')"
 pg_dump "$SRC_PG_URL" --no-owner --no-privileges --clean --if-exists --file "$work/lineage.sql"
@@ -430,6 +455,11 @@ R2_URL_EXPIRY="${R2_URL_EXPIRY:-168h}"
 say "upload  ->  $R2_ENDPOINT/$R2_BUCKET/{tape,demo-tape}.tar.zst"
 abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; }
 export R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_URL_EXPIRY
+# The container writes the URLs, and nothing else, to stdout. Remove an old file
+# first: umask does not narrow the mode of one that exists.
+URLS_OUT="${URLS_OUT:-$(dirname "$OUT")/tape-urls.env}"
+rm -f "$URLS_OUT"
+(umask 077 && : > "$URLS_OUT")
 docker run --rm \
   -e R2_ENDPOINT -e R2_ACCESS_KEY_ID -e R2_SECRET_ACCESS_KEY -e R2_BUCKET -e R2_URL_EXPIRY \
   -v "$(abspath "$OUT"):/tape.tar.zst:ro" -v "$(abspath "$DEMO_OUT"):/demo-tape.tar.zst:ro" \
@@ -438,24 +468,24 @@ docker run --rm \
     mc alias set r2 "$R2_ENDPOINT" "$R2_ACCESS_KEY_ID" "$R2_SECRET_ACCESS_KEY" >/dev/null
     mc mb --ignore-existing "r2/$R2_BUCKET" >/dev/null
     publish() {  # publish <archive> <workspace variable>
-      mc cp "/$1" "r2/$R2_BUCKET/$1"
+      mc cp "/$1" "r2/$R2_BUCKET/$1" >&2
       # Capture then require a non-empty URL: set -e aborts if mc share fails, and
       # the emptiness check catches a parse miss (an mc output-format change) so a
-      # broken publish fails loudly instead of printing nothing and exiting 0.
+      # broken publish fails loudly instead of writing nothing and exiting 0. The
+      # output itself is not shown: it may hold the URL in the new format.
       raw="$(mc share download --expire="$R2_URL_EXPIRY" "r2/$R2_BUCKET/$1")"
       # Shell only: the mc image has no sed, grep or awk.
       url="$(printf "%s\n" "$raw" | while IFS= read -r line; do
         case "$line" in "Share: "*) printf "%s\n" "${line#Share: }" ;; esac
       done)"
       if [ -z "$url" ]; then
-        echo "could not parse a presigned URL from mc share output:" >&2
-        printf "%s\n" "$raw" >&2
+        echo "could not find the presigned URL for $1 in the output of mc share download" >&2
         exit 1
       fi
-      echo
-      echo "Set this as the $2 workspace variable (expires in $R2_URL_EXPIRY):"
-      printf "%s\n" "$url"
+      printf "%s=%s\n" "$2" "$url"
     }
     publish tape.tar.zst tape_dump_url
     publish demo-tape.tar.zst demo_tape_dump_url
-  '
+  ' > "$URLS_OUT" || { rm -f "$URLS_OUT"; die "the upload to R2 failed; no URLs were written"; }
+say "uploaded -- the presigned URLs are in $URLS_OUT (readable by you alone, valid for $R2_URL_EXPIRY)"
+say "set its two values as the tape_dump_url and demo_tape_dump_url workspace variables, marked sensitive, then delete it"

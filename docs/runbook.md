@@ -308,12 +308,14 @@ Skip for an empty-store demo. To seed from a recorded pipeline run:
 
    That dumps Postgres, snapshots every Qdrant collection, mirrors the MinIO
    bucket, packs `tape.tar.zst` for core and `demo-tape.tar.zst` for the demo host,
-   uploads both to the bucket from `terraform output -raw tape_bucket`, and prints
-   a presigned URL for each. Point it at non-default local
+   uploads both to the bucket from `terraform output -raw tape_bucket`, and writes
+   a presigned URL for each to `tape-urls.env` beside the archives, readable by you
+   alone. The URLs are not printed: a terminal or CI log would keep them. Point it at non-default local
    stores with `SRC_*`, or load a cortex `.env` with `ENV_FILE=...` — a bare
    `source` won't survive `make` (see [scripts/build-tape.sh](../scripts/build-tape.sh)).
    Omit the `R2_*` vars to build the archives only and upload by hand.
-2. Set them as the `tape_dump_url` and `demo_tape_dump_url` workspace variables.
+2. Set them as the `tape_dump_url` and `demo_tape_dump_url` workspace variables,
+   marked sensitive, then delete `tape-urls.env`.
 3. Re-apply (which recreates core and restores on first boot), or re-run the
    restore in place. The URL is baked into the on-host script at plan time, so
    pass a fresh one explicitly rather than expecting the script to pick up the

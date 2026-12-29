@@ -127,7 +127,7 @@ variable "tape_dump_url" {
     R2 caps presigned URLs at 7 days, and core reads this on EVERY first boot --
     so refresh it before any apply that recreates core (a password rotation, a
     cloud-init change, a server_type change), or the rebuild comes up with empty
-    stores. `make tape` prints a fresh one.
+    stores. `make tape` writes a fresh one to tape-urls.env.
   EOT
   type        = string
   default     = ""
@@ -148,7 +148,7 @@ variable "demo_tape_dump_url" {
     Presigned URL of the demo tape, which seeds the demo host's read-only data on
     first boot. A separate archive from tape_dump_url, so the public host never
     holds a URL that reads core's stores. Leave empty to start unseeded. `make
-    tape` prints both. Expires like tape_dump_url: refresh it before any apply
+    tape` writes both. Expires like tape_dump_url: refresh it before any apply
     that recreates the demo host.
   EOT
   type        = string
@@ -170,7 +170,7 @@ variable "demo_tape_dump_url" {
     # The check above misses the two URLs pasted into each other's variable, and
     # core's URL set here alone. `make tape` always uploads core's under this name.
     condition     = !endswith(split("?", var.demo_tape_dump_url)[0], "/tape.tar.zst")
-    error_message = "demo_tape_dump_url points at tape.tar.zst, which is core's tape: the demo host is public, and that archive holds every store. Use the demo-tape.tar.zst URL that make tape prints."
+    error_message = "demo_tape_dump_url points at tape.tar.zst, which is core's tape: the demo host is public, and that archive holds every store. Use the demo-tape.tar.zst URL that make tape writes."
   }
 }
 

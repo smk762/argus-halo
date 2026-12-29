@@ -42,6 +42,46 @@ def test_a_pg_dump_newer_than_cores_postgres_stops_the_build(tmp_path, ahead, ok
     assert ok or "Postgres" in result.stderr
 
 
+def dump(tmp_path, url):
+    record = 'printf "%s\\n" "$(basename "$0") args=$* PGPASSWORD=${PGPASSWORD-unset}" >> "$LOG"\n'
+    body = f"SRC_PG_URL='{url}'\n" + part("# --- 1. lineage", "# --- 2. vectors") + part("samples_total=0;", "# --- 4. manifest")
+    (tmp_path / "demo/samples").mkdir(parents=True)
+    result = run(tmp_path, body, pg_dump=record + ': > "$work/lineage.sql"\n', psql=record)
+    log = tmp_path / "log"
+    return result, log.read_text().splitlines() if log.exists() else []
+
+
+@pytest.mark.parametrize("url, bare, password", [
+    ("postgresql://argus:s3cret@db:5432/argus", "postgresql://argus@db:5432/argus", "s3cret"),
+    ("postgres://argus:p%40s%25s%5Cn@db/argus?sslmode=require", "postgres://argus@db/argus?sslmode=require", "p@s%s\\n"),
+    ("postgresql://argus@db/argus", "postgresql://argus@db/argus", "unset"),
+    ("postgresql://db:5432/argus", "postgresql://db:5432/argus", "unset"),
+])
+def test_the_source_password_is_never_an_argument(tmp_path, monkeypatch, url, bare, password):
+    monkeypatch.delenv("PGPASSWORD", raising=False)
+    result, calls = dump(tmp_path, url)
+    assert result.returncode == 0, result.stderr
+    assert [c.split()[0] for c in calls] == ["pg_dump", "psql"]
+    for call in calls:
+        args, given = call.split(" PGPASSWORD=")
+        assert args.split()[1] == f"args={bare}" and given == password
+    assert password not in result.stdout
+
+
+@pytest.mark.parametrize("url", ["postgresql://db/argus?user=a&password=s3cret", "host=db password=s3cret", "password = s3cret"])
+def test_a_password_parameter_is_refused_without_repeating_it(tmp_path, url):
+    result, calls = dump(tmp_path, url)
+    assert result.returncode != 0 and calls == []
+    assert "PGPASSWORD" in result.stderr and "s3cret" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("password", ["s3@cret", "s3/cret", "s3/a@cret", "s3?a/cret"])
+def test_an_unescaped_password_is_refused_without_repeating_it(tmp_path, password):
+    result, calls = dump(tmp_path, f"postgresql://argus:{password}@db/argus")
+    assert result.returncode != 0 and calls == []
+    assert "Percent-encode" in result.stderr and "cret" not in result.stdout + result.stderr
+
+
 JQ = """exec python3 -c 'import json, sys
 r = json.load(sys.stdin)["result"]
 print(*([c["name"] for c in r["collections"]] if "collections" in sys.argv[1] else [r["name"]]), sep="\\n")' "$2"
