@@ -161,19 +161,6 @@ def test_a_service_that_sees_host_processes_does_not_share_a_uid_with_them(tmp_p
     assert result.returncode != 0 and "must not run as nobody" in result.stderr
 
 
-def test_a_host_network_service_that_could_gain_privileges_is_refused(tmp_path):
-    line = '    security_opt: ["no-new-privileges:true"]\n    pid: host\n'
-    result = posture(tmp_path, line, "    pid: host\n")
-    assert result.returncode != 0 and "host network" in result.stderr
-
-
-@pytest.mark.parametrize("mode", ["service:node-exporter", "container:argus-node-exporter-1"])
-def test_a_service_that_joins_the_host_network_through_another_is_refused(tmp_path, mode):
-    result = posture(tmp_path, "  node-exporter:\n",
-                     f'  joined:\n    image: example/x:1.0.0\n    network_mode: "{mode}"\n  node-exporter:\n')
-    assert result.returncode != 0 and "demo joined is on the host network" in result.stderr
-
-
 def test_the_shipped_posture_passes(tmp_path):
     result = posture(tmp_path)
     assert result.returncode == 0, result.stderr

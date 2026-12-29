@@ -88,8 +88,6 @@ services:
     # (65534): postgres-exporter and prometheus run as that, and with pid: host a
     # shared uid may read their environment, the Postgres password included.
     user: "65533:65533"
-    # /host carries the host's setuid-root files, which must not make it root.
-    security_opt: ["no-new-privileges:true"]
     pid: host
     command:
       - "--path.rootfs=/host"

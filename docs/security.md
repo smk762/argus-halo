@@ -73,7 +73,7 @@ would make the probe destructive. Their edge refusal is asserted statically by
   service: `metadata-guard.sh` blocks it before Docker starts. That includes
   node-exporter, which runs on the host's network: there only root may ask, over
   IPv4 or IPv6, and `check-cloud-init.sh` refuses a host-network service that
-  is root or could become it.
+  runs as root.
 - Containment limits what a caller can reach. There is no authentication on the
   public API: the service tokens authenticate Caddy, not the visitor
   ([ADR 0011](adr/0011-caddy-holds-the-service-tokens.md)). Whatever the edge

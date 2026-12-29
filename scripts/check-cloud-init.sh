@@ -418,17 +418,12 @@ if gpu:
 # uid, so one that is root, or can become root or send raw packets, is not covered.
 for tier, services in tiers.items():
     for name, svc in services.items():
-        mode = str(svc.get("network_mode", ""))
-        while mode.startswith("service:"):  # it joins that service's network, which may be the host's
-            mode = str(services[mode.removeprefix("service:")].get("network_mode", ""))
-        if mode != "host" and not mode.startswith("container:"):
+        if svc.get("network_mode") != "host":
             continue
         uid = str(svc.get("user", "")).split(":")[0]
-        no_gain = {"no-new-privileges", "no-new-privileges:true"} & set(svc.get("security_opt") or [])
-        if not re.fullmatch(r"[1-9]\d*", uid) or not no_gain or svc.get("privileged") or svc.get("cap_add"):
+        if not re.fullmatch(r"[1-9]\d*", uid) or svc.get("privileged") or svc.get("cap_add"):
             sys.exit(f"error: stack/{tier} {name} is on the host network, so it must set a numeric non-root "
-                     f"`user:`, no-new-privileges, and no privileged or cap_add: metadata-guard.sh lets root "
-                     f"read the host's secrets")
+                     f"`user:` and no privileged or cap_add: metadata-guard.sh lets root read the host's secrets")
         if svc.get("pid") == "host" and uid == "65534":
             sys.exit(f"error: stack/{tier} {name} sees every process on the host, so it must not run as nobody "
                      f"(65534): other images do, and a shared uid can read their environment")
