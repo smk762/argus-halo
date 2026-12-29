@@ -148,6 +148,19 @@ def posture(tmp_path, old="", new=""):
     return run_python(heredoc('python3 - "$repo" "$caddyfile" <<\'PY\'\n'), tmp_path, ROOT / "stack/demo/Caddyfile")
 
 
+@pytest.mark.parametrize("line", ["", '    user: "0:65533"\n', "    user: root\n", "    user: nobody\n",
+                                  '    user: "65533:65533"\n    cap_add: [NET_RAW]\n',
+                                  '    user: "65533:65533"\n    privileged: true\n'])
+def test_a_host_network_service_that_could_be_root_is_refused(tmp_path, line):
+    result = posture(tmp_path, '    user: "65533:65533"\n', line)
+    assert result.returncode != 0 and "host network" in result.stderr
+
+
+def test_a_service_that_sees_host_processes_does_not_share_a_uid_with_them(tmp_path):
+    result = posture(tmp_path, '    user: "65533:65533"\n', '    user: "65534:65534"\n')
+    assert result.returncode != 0 and "must not run as nobody" in result.stderr
+
+
 def test_the_shipped_posture_passes(tmp_path):
     result = posture(tmp_path)
     assert result.returncode == 0, result.stderr

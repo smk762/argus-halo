@@ -83,6 +83,11 @@ services:
     image: prom/node-exporter:v1.13.1
     restart: unless-stopped
     network_mode: host
+    # Not root: metadata-guard.sh keeps every other host-network process away from
+    # the metadata service, which serves the secrets. Nor the image's own nobody
+    # (65534): postgres-exporter and prometheus run as that, and with pid: host a
+    # shared uid may read their environment, the Postgres password included.
+    user: "65533:65533"
     pid: host
     command:
       - "--path.rootfs=/host"
