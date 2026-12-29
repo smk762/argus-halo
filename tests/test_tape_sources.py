@@ -75,6 +75,13 @@ def test_a_password_parameter_is_refused_without_repeating_it(tmp_path, url):
     assert "PGPASSWORD" in result.stderr and "s3cret" not in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("password", ["s3@cret", "s3/cret", "s3/a@cret", "s3?a/cret"])
+def test_an_unescaped_password_is_refused_without_repeating_it(tmp_path, password):
+    result, calls = dump(tmp_path, f"postgresql://argus:{password}@db/argus")
+    assert result.returncode != 0 and calls == []
+    assert "Percent-encode" in result.stderr and "cret" not in result.stdout + result.stderr
+
+
 JQ = """exec python3 -c 'import json, sys
 r = json.load(sys.stdin)["result"]
 print(*([c["name"] for c in r["collections"]] if "collections" in sys.argv[1] else [r["name"]]), sep="\\n")' "$2"

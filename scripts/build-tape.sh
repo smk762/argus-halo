@@ -207,6 +207,12 @@ if [[ "$SRC_PG_URL" =~ ^(postgres(ql)?://[^/@:]*):([^/@]*)@(.*)$ ]]; then
     export PGPASSWORD
   fi
 fi
+# An unescaped / or @ ends the password early, and libpq reads the rest as the
+# host. Refuse it here, or the rest shows in the line below and in pg_dump's arguments.
+if [[ "$SRC_PG_URL" =~ ^postgres(ql)?://[^/?@]*(@.*|[/?].*)@ ]]; then
+  die "SRC_PG_URL has an @ where none belongs, so its password can't be told from its host.
+       Percent-encode the password (/ is %2F, @ is %40), and any @ after the host."
+fi
 # Redact any user:pass@ before echoing the URL so a real password never hits the log.
 say "pg_dump lineage  <-  $(printf '%s' "$SRC_PG_URL" | sed -E 's#://[^@/]+@#://***@#')"
 pg_dump "$SRC_PG_URL" --no-owner --no-privileges --clean --if-exists --file "$work/lineage.sql"
