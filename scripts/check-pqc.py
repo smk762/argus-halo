@@ -235,8 +235,8 @@ def main():
 
     if args.host and have_openssl:
         check_edge_live(args.host, args.min_tls)
-    elif not args.host:
-        report("skip", "edge, live", "pass --host")
+    else:
+        report("skip", "edge, live", "needs OpenSSL 3.5+" if args.host else "pass --host")
 
     check_origin_static()
     if shutil.which("docker") and have_openssl:

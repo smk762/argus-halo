@@ -73,3 +73,14 @@ def test_an_api_error_keeps_its_status_whatever_the_body(pqc, monkeypatch, body,
     with pytest.raises(RuntimeError) as error:
         pqc.cf_get("t", "/zones")
     assert str(error.value) == message
+
+
+def test_a_live_probe_that_cannot_run_is_reported_as_skipped(pqc, monkeypatch, capsys):
+    monkeypatch.setattr(pqc.shutil, "which", lambda name: None)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+    monkeypatch.setattr(sys, "argv", ["check-pqc.py", "--host", "edge.test"])
+    with pytest.raises(SystemExit) as done:
+        pqc.main()
+    out = capsys.readouterr().out
+    assert done.value.code == 0
+    assert "skip  edge, live: needs OpenSSL 3.5+" in out
