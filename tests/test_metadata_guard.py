@@ -97,4 +97,6 @@ def test_the_rule_drops_the_metadata_address_and_is_added_once(tmp_path, exists,
     for rule in ("iptables -w -t raw -I PREROUTING -d 169.254.169.254 -j DROP",
                  "iptables -w -t raw -I OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j DROP",
                  "ip6tables -w -t raw -I OUTPUT -d fe80::a9fe:a9fe -p tcp -m owner ! --uid-owner 0 -j DROP"):
-        assert sum(rule in ln for ln in log.read_text().splitlines()) == added
+        calls = log.read_text().splitlines()
+        assert sum(rule.replace(" -I ", " -C ") in ln for ln in calls) == 1, "the unit never looked for the rule"
+        assert sum(rule in ln for ln in calls) == added
