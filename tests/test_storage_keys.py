@@ -20,16 +20,35 @@ NAMES = {"src": ("SRC_S3_ACCESS_KEY", "SRC_S3_SECRET_KEY"), "r2": ("R2_ACCESS_KE
          "core": ("MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD")}
 
 
-def container_scripts():
-    """Each script the repo hands to the mc image, by the alias it sets."""
+def container_scripts(sources):
+    """Each script the repo hands to the mc image, by the alias it sets. `sources` maps a path to its text."""
     found = {}
-    for path in ("scripts/build-tape.sh", "stack/core/restore-tape.sh", "docs/runbook.md"):
-        for body in re.findall(r"--entrypoint sh \S+ -ec '\n(.*?)\n  '", (REPO / path).read_text(), re.S):
-            found[path, re.search(r"mc alias set (\w+)", body)[1]] = body
+    for path, text in sources.items():
+        for body in re.findall(r"--entrypoint sh \S+ -ec '\n(.*?)\n  '", text, re.S):
+            alias = re.search(r"mc alias set (\w+)", body)
+            assert alias, f"{path}: a script for the mc image sets no alias:\n" + "\n".join(body.splitlines()[:3])
+            where = path, alias[1]
+            assert where not in found, f"{path}: two scripts set the alias {alias[1]}, and only one would be tested"
+            found[where] = body
     return found
 
 
-SCRIPTS = container_scripts()
+SCRIPTS = container_scripts({path: (REPO / path).read_text() for path in
+                             ("scripts/build-tape.sh", "stack/core/restore-tape.sh", "docs/runbook.md")})
+
+
+def script(*lines):
+    return "docker run --entrypoint sh mc -ec '\n" + "\n".join(f"    {ln}" for ln in lines) + "\n  '\n"
+
+
+def test_a_script_that_sets_no_alias_is_named():
+    with pytest.raises(AssertionError, match=r"(?s)x\.sh: .*sets no alias.*mc ls r2"):
+        container_scripts({"x.sh": script("mc ls r2")})
+
+
+def test_a_second_script_for_an_alias_does_not_replace_the_first():
+    with pytest.raises(AssertionError, match=r"x\.sh: two scripts set the alias r2"):
+        container_scripts({"x.sh": script("mc alias set r2 a") + script("mc alias set r2 b")})
 
 
 def test_every_alias_the_repo_sets_is_covered():
