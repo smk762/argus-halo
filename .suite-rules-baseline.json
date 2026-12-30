@@ -51,7 +51,7 @@
   {
    "rule": "compose-loopback",
    "path": "stack/core/compose.yaml",
-   "text": "ports: [\"${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}\"]",
+   "text": "ports: [\"${GRAFANA_PORT:?GRAFANA_PORT must be set}:${GF_SERVER_HTTP_PORT:?GF_SERVER_HTTP_PORT must be set}\"]",
    "count": 1
   },
   {

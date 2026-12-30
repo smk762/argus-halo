@@ -73,7 +73,8 @@ def test_core_refuses_to_start_without_a_private_address():
 def test_core_publishes_only_grafana_beyond_the_private_address():
     # Grafana is the documented exception: the firewall limits it to admin_ip.
     assert ports_on_every_interface(_text("stack/core/compose.yaml")) == [
-        ("grafana", "${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}")]
+        ("grafana", "${GRAFANA_PORT:?GRAFANA_PORT must be set}:"
+                    "${GF_SERVER_HTTP_PORT:?GF_SERVER_HTTP_PORT must be set}")]
 
 
 @pytest.mark.parametrize("port", ["5432:5432", "0.0.0.0:5432:5432", "${PRIVATE_IP}:5432:5432", "5432"])
@@ -120,7 +121,9 @@ def test_grafana_publishes_onto_the_port_it_listens_on():
     # Pack pack-argus-halo-ca7cdc8544: the container side of the mapping is the
     # variable Grafana listens on, not a second copy of the host port.
     text = _text("stack/core/compose.yaml")
-    assert 'ports: ["${GRAFANA_PORT}:${GF_SERVER_HTTP_PORT}"]' in text
+    (port,) = services(text)["grafana"]["ports"]
+    # `:?` on both: an empty host side is a random port, which the firewall does not open.
+    assert re.fullmatch(r"\$\{GRAFANA_PORT:\?[^}]+\}:\$\{GF_SERVER_HTTP_PORT:\?[^}]+\}", port), port
     assert "- GF_SERVER_HTTP_PORT=${GF_SERVER_HTTP_PORT}" in text
 
 
