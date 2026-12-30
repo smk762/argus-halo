@@ -113,7 +113,7 @@ services:
       - prometheus_data:/prometheus
 
   grafana:
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     restart: unless-stopped
     # Public on purpose (see the header): admin_ip reaches it through the
     # firewall. Host port is GRAFANA_PORT (deploy.env, the number the firewall
