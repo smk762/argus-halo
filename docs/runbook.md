@@ -87,8 +87,8 @@ are now enforced by code and need no human:
   dragonhound.dev, not just this demo's.
 - **Every image tag is pullable** — `scripts/check-cloud-init.sh` (CI, every PR)
   asks each registry for every pinned manifest in both rendered compose files;
-  a 404 fails the build. A registry that denies the pull outright (401) only warns, so read
-  the output. All services are pinned — `frontend` was the last
+  a refusal (401, 403 or 404) fails the build. A registry that is unreachable, rate
+  limiting (429) or failing (5xx) only warns, so read the output. All services are pinned — `frontend` was the last
   ([#2](https://github.com/smk762/argus-halo/issues/2)), which closed the old
   deploy gate. The failure mode the check prevents is total: `docker compose
   up -d` fails as a unit on an unpullable image, so it does not degrade to one
