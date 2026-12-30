@@ -3,14 +3,29 @@
 /.github/ @smk762
 /.github/CODEOWNERS @smk762
 # Agent instructions can redirect tooling, and the tools read them in any directory,
-# not only at the root. The last four don't exist yet: they are places the same tools
-# read hooks, permissions or servers from, so adding one needs review too.
+# not only at the root. Most of these don't exist yet: they are places agents and
+# editors read instructions, hooks, permissions, tasks or servers from, so adding one
+# needs review too.
 AGENTS.md @smk762
 CLAUDE.md @smk762
 .cursor/ @smk762
 .cursorrules @smk762
 .claude/ @smk762
 .mcp.json @smk762
+CLAUDE.local.md @smk762
+AGENTS.override.md @smk762
+.codex/ @smk762
+GEMINI.md @smk762
+.gemini/ @smk762
+.agent/ @smk762
+.agents/ @smk762
+.windsurfrules @smk762
+.windsurf/ @smk762
+.clinerules @smk762
+.clinerules/ @smk762
+.aider.conf.yml @smk762
+.continue/ @smk762
+.vscode/ @smk762
 # The checks that refuse an unsafe plan or stack.
 /scripts/check-plan.py @smk762
 /scripts/check-cloud-init.sh @smk762
