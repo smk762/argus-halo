@@ -7,6 +7,8 @@ bump may break things.
 
 ### Changed
 
+- **The demo runs forge 0.6.0** (was 0.5.0), a security release: `POST /config` and `/inspect` no longer follow a symlink
+  out of the export root, and `POST /run` can't name the script it executes. The demo's forge stays read-only.
 - **The demo host gets its own tape.** `make tape` now builds `demo-tape.tar.zst` beside `tape.tar.zst`, and the demo
   host is given a presigned URL for that one alone, so the public host no longer holds a URL that reads core's stores.
   **Upgrading:** run `make tape` and set the new `demo_tape_dump_url` workspace variable as well as `tape_dump_url`.
