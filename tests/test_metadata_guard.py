@@ -8,6 +8,9 @@ import pytest
 
 STACK = Path(__file__).resolve().parent.parent / "stack"
 TIERS = ("core", "demo")
+# The guard as a command, not as an argument (`chmod +x metadata-guard.sh`) or part of another name.
+GUARD = re.compile(r"(?:^|[;&|(]|\b(?:bash|sh|sudo|exec|then)\s)\s*(?:\S*/)?metadata-guard\.sh(?![\w.-])", re.M)
+LAUNCH = re.compile(r"\bdocker(?:-compose)?\b.*\b(?:run|up|start|restart|create)\b")
 
 IPTABLES = """#!/usr/bin/env bash
 echo "${0##*/} $*" >> "$FAKE_LOG"
@@ -33,12 +36,40 @@ def test_both_tiers_ship_the_same_guard():
     assert (STACK / "core/metadata-guard.sh").read_bytes() == (STACK / "demo/metadata-guard.sh").read_bytes()
 
 
+def guard_comes_first(script):
+    """Whether the script runs the guard before the first command that could start a container."""
+    code = re.sub(r"(^|\s)#.*", r"\1", script, flags=re.M).replace("\\\n", " ")
+    guard, launch = GUARD.search(code), LAUNCH.search(code)
+    assert guard, "the script never runs metadata-guard.sh"
+    assert launch, "the script starts no container"
+    return guard.start() < launch.start()
+
+
 @pytest.mark.parametrize("tier", TIERS)
 def test_the_guard_runs_before_any_container_starts(tier):
-    code = [ln.strip() for ln in (STACK / tier / "apply.sh").read_text().splitlines()]
-    first = next(i for i, ln in enumerate(code)
-                 if re.match(r"docker (run|compose\b.* (run|up))\b", ln))  # core checks its prometheus.yml in one
-    assert code.index("./metadata-guard.sh") < first
+    assert guard_comes_first((STACK / tier / "apply.sh").read_text())
+
+
+@pytest.mark.parametrize("launch", [
+    "docker run x", "sudo docker run x", "docker-compose up -d", "./setup.sh && docker run x", 'id="$(docker run x)"',
+    "docker start x", "docker container run x", "docker compose create", "docker compose -p argus \\\n  up -d",
+])
+def test_a_container_started_before_the_guard_is_noticed(launch):
+    later = "docker compose -f compose.yaml up -d\n"
+    assert not guard_comes_first(f"{launch}\n./metadata-guard.sh\n{later}")
+    assert guard_comes_first(f"# {launch.splitlines()[0]}\n./metadata-guard.sh\n{launch}\n{later}")
+
+
+@pytest.mark.parametrize("call", ["bash ./metadata-guard.sh", "./metadata-guard.sh --strict", "./metadata-guard.sh || exit 1",
+                                  "cd /opt && ./metadata-guard.sh", "  /opt/argus/stack/metadata-guard.sh"])
+def test_any_way_of_running_the_guard_counts(call):
+    assert guard_comes_first(f"{call}\ndocker compose up -d\n")
+
+
+@pytest.mark.parametrize("line", ["", "# ./metadata-guard.sh", "chmod +x ./metadata-guard.sh", "./metadata-guard.sh.bak"])
+def test_a_script_that_does_not_run_the_guard_is_named_as_such(line):
+    with pytest.raises(AssertionError, match="never runs metadata-guard.sh"):
+        guard_comes_first(f"{line}\ndocker compose up -d\n")
 
 
 @pytest.mark.parametrize("tier", TIERS)
