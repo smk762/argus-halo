@@ -439,8 +439,9 @@ required = {
                 "ARGUS_CURATOR_TRUSTED_HOSTS": "${DOMAIN}"},
     "quarry": {"ARGUS_QUARRY_ALLOW_FETCH": "0", "ARGUS_QUARRY_HOME": "${QUARRY_HOME}"},
     "forge": {"ARGUS_FORGE_READONLY": "1", "ARGUS_FORGE_TRUSTED_HOSTS": "${DOMAIN}"},
-    "proof": {"ARGUS_PROOF_READ_ONLY": "1"},
-    "atlas": {"ARGUS_ATLAS_ALLOW_BAKE": "", "ARGUS_ATLAS_ALLOW_OSM": ""},
+    "proof": {"ARGUS_PROOF_READ_ONLY": "1", "ARGUS_PROOF_TRUSTED_HOSTS": "${DOMAIN}"},
+    "atlas": {"ARGUS_ATLAS_ALLOW_BAKE": "", "ARGUS_ATLAS_ALLOW_OSM": "",
+              "ARGUS_ATLAS_TRUSTED_HOSTS": "${DOMAIN}"},
 }
 for name, want in required.items():
     got = env_of(tiers["demo"][name])

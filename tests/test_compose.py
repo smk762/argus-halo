@@ -100,6 +100,13 @@ def test_browser_write_services_trust_the_demo_host():
     assert "ARGUS_FORGE_TRUSTED_HOSTS=${DOMAIN}" in text
 
 
+def test_proof_and_atlas_answer_to_the_demo_host():
+    # Caddy passes the public Host on, and releases after proof 0.11.0 and atlas 0.7.1 refuse any other, reads too.
+    text = _text("stack/demo/compose.yaml")
+    assert "- ARGUS_PROOF_TRUSTED_HOSTS=${DOMAIN}" in text
+    assert "- ARGUS_ATLAS_TRUSTED_HOSTS=${DOMAIN}" in text
+
+
 def test_proof_dirs_are_children_of_the_mount():
     text = _text("stack/demo/compose.yaml")
     assert "ARGUS_PROOF_REPORTS_DIR=${PROOF_HOME}/reports" in text

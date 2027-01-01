@@ -185,8 +185,10 @@ def test_a_gpu_image_is_refused_with_or_without_a_digest(tmp_path, suffix):
     ("quarry", "ARGUS_QUARRY_HOME=${QUARRY_HOME}"),
     ("quarry", "ARGUS_QUARRY_ALLOW_FETCH=0"),
     ("proof", "ARGUS_PROOF_READ_ONLY=1"),
+    ("proof", "ARGUS_PROOF_TRUSTED_HOSTS=${DOMAIN}"),
     ("atlas", "ARGUS_ATLAS_ALLOW_BAKE="),
     ("atlas", "ARGUS_ATLAS_ALLOW_OSM="),
+    ("atlas", "ARGUS_ATLAS_TRUSTED_HOSTS=${DOMAIN}"),
 ])
 def test_a_dropped_guard_fails(tmp_path, svc, line):
     result = posture(tmp_path, line, line.replace(line.split("=")[0].split()[-1], "UNRELATED"))
