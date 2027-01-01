@@ -77,6 +77,7 @@ is a `user_data` change, which replaces the host. They ride `argus-update`:
 | `ARGUS_LENS_REFINE` | lens | `off` | lens 0.10 refines with local Ollama unless this is off |
 | `ARGUS_QUARRY_ALLOW_FETCH` | quarry | `0` | the archive slice fetch is quarry's one write route |
 | `ARGUS_CURATOR_TRUSTED_HOSTS` | curator | `${DOMAIN}` | curator refuses any other host name, reads included |
+| `ARGUS_PROOF_TRUSTED_HOSTS` / `ARGUS_ATLAS_TRUSTED_HOSTS` | proof, atlas | `${DOMAIN}` | releases after proof 0.11.0 and atlas 0.7.1 refuse any other host name, reads included |
 | `ARGUS_CURATOR_ALLOW_MOVE` / `ARGUS_CURATOR_ALLOW_DELETE` | curator | `0` | no destructive export, no deleting scanned images |
 | `ARGUS_ATLAS_ALLOW_BAKE` | atlas | empty | empty is off; `POST /bake` stays 403 |
 | `ARGUS_ATLAS_ALLOW_OSM` | atlas | empty | empty is off; the host is not an Overpass proxy |

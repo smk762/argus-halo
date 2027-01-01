@@ -173,6 +173,9 @@ services:
     restart: unless-stopped
     environment:
       - ARGUS_PROOF_READ_ONLY=1
+      # Caddy passes the public Host on. Releases after 0.11.0 answer 403 to a
+      # host name that isn't listed, reads included (argus-cortex#447).
+      - ARGUS_PROOF_TRUSTED_HOSTS=${DOMAIN}
       # Same variable as the mount below. Separate ARGUS_PROOF_*_DIR values
       # could point at directories nothing mounts, and the container would
       # still start.
@@ -195,6 +198,8 @@ services:
       - ARGUS_ATLAS_DEM_DIR=/data/dem
       - ARGUS_ATLAS_ALLOW_BAKE=
       - ARGUS_ATLAS_ALLOW_OSM=
+      # As for proof: releases after 0.7.1 refuse a host name that isn't listed.
+      - ARGUS_ATLAS_TRUSTED_HOSTS=${DOMAIN}
     volumes:
       - /srv/argus/atlas:/data/out/atlas:ro
       - /srv/argus/dem:/data/dem:ro

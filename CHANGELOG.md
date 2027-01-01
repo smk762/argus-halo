@@ -7,6 +7,9 @@ bump may break things.
 
 ### Changed
 
+- proof and atlas are told the demo's domain (`ARGUS_PROOF_TRUSTED_HOSTS`, `ARGUS_ATLAS_TRUSTED_HOSTS`), as lens, curator
+  and forge already are. Their next releases refuse every request under an unlisted host name, and Caddy passes the
+  public one on. The pinned versions already read both settings; `.env` is unchanged, so no host is replaced.
 - **The demo runs forge 0.6.0** (was 0.5.0), a security release: `POST /config` and `/inspect` no longer follow a symlink
   out of the export root, and `POST /run` can't name the script it executes. The demo's forge stays read-only.
 - **The demo host gets its own tape.** `make tape` now builds `demo-tape.tar.zst` beside `tape.tar.zst`, and the demo
